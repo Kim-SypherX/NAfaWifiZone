@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const prisma = require('../config/database');
 const mikrotikService = require('./mikrotikService');
+const { slugify } = require('./onboardingService');
 
 /**
  * Génère un code alphanumérique lisible (évite 0, O, 1, I pour éviter toute confusion)
@@ -103,10 +104,10 @@ async function createTicket({ siteId, profilId, agentId, modePaiement = 'ESPECES
     mikrotikSyncStatus = await mikrotikService.addHotspotUser({
       host,
       port: site.mikrotikPort || 8728,
-      user: site.mikrotikUser || 'admin',
+      user: site.mikrotikUser || 'nafa_api',
       password: site.mikrotikPassword || '',
       code,
-      profile: 'nafa-default',
+      profile: slugify(profil.nom),
       limitUptimeMinutes: profil.duree,
     });
   }

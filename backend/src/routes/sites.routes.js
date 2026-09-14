@@ -102,16 +102,22 @@ router.post('/inscription', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN'])
     // 3. Jeton de sécurité pour le webhook check-in
     const onboardingToken = crypto.randomBytes(24).toString('hex');
 
-    // 4. Déterminer le propriétaire (l'utilisateur courant ou un admin créant pour quelqu'un)
+    // 4. Utilisateur API dédié pour le pilotage MikroTik
+    const apiUser = 'nafa_api';
+    const apiPassword = crypto.randomBytes(8).toString('hex');
+
+    // 5. Déterminer le propriétaire (l'utilisateur courant ou un admin créant pour quelqu'un)
     const proprietaireId = req.body.proprietaireId || req.user.id;
 
-    // 5. Création en base
+    // 6. Création en base
     const site = await prisma.site.create({
       data: {
         nom: nom.trim(),
         adresse: adresse ? adresse.trim() : null,
         subnetOctet,
         mikrotikHost: tunnelIps.clientIpPlain,
+        mikrotikUser: apiUser,
+        mikrotikPassword: apiPassword,
         tunnelIp: tunnelIps.clientIp,
         wireguardPrivateKey: privateKey,
         wireguardPublicKey: publicKey,

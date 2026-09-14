@@ -72,6 +72,9 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
               builder: (_) => TelechargementScriptScreen(
                 siteId: siteData['id'],
                 siteNom: siteData['nom'],
+                adresse: _adresseController.text.trim(),
+                subnetOctet: siteData['subnetOctet'],
+                profils: List.from(_profils),
               ),
             ),
           );
@@ -85,6 +88,9 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
             builder: (_) => TelechargementScriptScreen(
               siteId: 'site-simule-${DateTime.now().millisecondsSinceEpoch}',
               siteNom: _nomController.text.trim().isNotEmpty ? _nomController.text.trim() : 'Nouveau Site WiFi',
+              adresse: _adresseController.text.trim(),
+              subnetOctet: 10,
+              profils: List.from(_profils),
             ),
           ),
         );

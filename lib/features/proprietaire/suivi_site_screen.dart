@@ -12,6 +12,7 @@ import '../../shared/widgets/responsive_app_shell.dart';
 import '../agent/impression_ticket_widget.dart';
 import 'inscription_site_screen.dart';
 import 'telechargement_script_screen.dart';
+import '../../shared/widgets/profil_form_widget.dart';
 
 class SuiviSiteScreen extends StatefulWidget {
   const SuiviSiteScreen({super.key});
@@ -543,6 +544,14 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
                           builder: (_) => TelechargementScriptScreen(
                             siteId: site.id,
                             siteNom: site.nom,
+                            adresse: site.adresse,
+                            subnetOctet: site.subnetOctet,
+                            profils: site.profils.map((p) => ProfilFormData(
+                              nom: p.nom,
+                              duree: p.duree,
+                              debit: p.debit,
+                              prix: p.prix,
+                            )).toList(),
                           ),
                         ),
                       );
