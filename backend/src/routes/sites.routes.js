@@ -1,0 +1,209 @@
+const express = require('express');
+const crypto = require('crypto');
+const prisma = require('../config/database');
+const authMiddleware = require('../middlewares/auth');
+const roleGuard = require('../middlewares/roleGuard');
+const { generateKeyPair, allocateSubnetOctet, calculateTunnelIps } = require('../services/wireguardService');
+const { pingRouter } = require('../services/mikrotikService');
+
+const router = express.Router();
+
+/**
+ * GET /sites
+ * Liste des sites (tous les sites pour ADMIN, sites personnels pour PROPRIETAIRE)
+ */
+router.get('/', authMiddleware, async (req, res) => {
+  try {
+    const where = {};
+    if (req.user.role === 'PROPRIETAIRE') {
+      where.proprietaireId = req.user.id;
+    } else if (req.user.role === 'AGENT' && req.user.siteId) {
+      where.id = req.user.siteId;
+    }
+
+    const sites = await prisma.site.findMany({
+      where,
+      include: {
+        profils: true,
+        proprietaire: {
+          select: { id: true, nom: true, email: true },
+        },
+        _count: {
+          select: { tickets: true, ventes: true, users: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.json({ success: true, sites });
+  } catch (error) {
+    console.error('Erreur liste sites:', error);
+    return res.status(500).json({ success: false, message: 'Erreur lors de la récupération des sites.' });
+  }
+});
+
+/**
+ * GET /sites/:id
+ * Détails d'un site spécifique
+ */
+router.get('/:id', authMiddleware, async (req, res) => {
+  try {
+    const site = await prisma.site.findUnique({
+      where: { id: req.params.id },
+      include: {
+        profils: true,
+        proprietaire: {
+          select: { id: true, nom: true, email: true },
+        },
+        users: {
+          select: { id: true, nom: true, email: true, role: true },
+        },
+        _count: {
+          select: { tickets: true, ventes: true },
+        },
+      },
+    });
+
+    if (!site) {
+      return res.status(404).json({ success: false, message: 'Site introuvable.' });
+    }
+
+    // Vérification des droits d'accès
+    if (req.user.role === 'PROPRIETAIRE' && site.proprietaireId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Accès interdit à ce site.' });
+    }
+
+    return res.json({ success: true, site });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Erreur serveur.' });
+  }
+});
+
+/**
+ * POST /sites/inscription
+ * Inscription d'un nouveau site (Propriétaire ou Admin)
+ * Crée le site en statut 'EN_ATTENTE', génère les clés WireGuard et les profils tarifaires
+ */
+router.post('/inscription', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
+  try {
+    const { nom, adresse, profils = [] } = req.body;
+
+    if (!nom || nom.trim() === '') {
+      return res.status(400).json({ success: false, message: 'Le nom du site est obligatoire.' });
+    }
+
+    // 1. Allocation d'un sous-réseau libre
+    const subnetOctet = await allocateSubnetOctet();
+    const tunnelIps = calculateTunnelIps(subnetOctet);
+
+    // 2. Génération de la paire de clés WireGuard
+    const { privateKey, publicKey } = generateKeyPair();
+
+    // 3. Jeton de sécurité pour le webhook check-in
+    const onboardingToken = crypto.randomBytes(24).toString('hex');
+
+    // 4. Déterminer le propriétaire (l'utilisateur courant ou un admin créant pour quelqu'un)
+    const proprietaireId = req.body.proprietaireId || req.user.id;
+
+    // 5. Création en base
+    const site = await prisma.site.create({
+      data: {
+        nom: nom.trim(),
+        adresse: adresse ? adresse.trim() : null,
+        subnetOctet,
+        mikrotikHost: tunnelIps.clientIpPlain,
+        tunnelIp: tunnelIps.clientIp,
+        wireguardPrivateKey: privateKey,
+        wireguardPublicKey: publicKey,
+        onboardingToken,
+        statut: 'EN_ATTENTE',
+        proprietaireId,
+        profils: {
+          create: profils.length > 0 ? profils.map((p) => ({
+            nom: p.nom,
+            duree: parseInt(p.duree, 10),
+            debit: p.debit || '2M/2M',
+            prix: parseFloat(p.prix),
+          })) : [
+            { nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100 },
+            { nom: 'Pass 3 Heures', duree: 180, debit: '2M/2M', prix: 250 },
+            { nom: 'Pass 24 Heures', duree: 1440, debit: '3M/3M', prix: 500 },
+          ],
+        },
+      },
+      include: {
+        profils: true,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Site inscrit avec succès en attente de configuration Mikrotik.',
+      site,
+    });
+  } catch (error) {
+    console.error('Erreur inscription site:', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Erreur lors de l\'inscription du site.',
+    });
+  }
+});
+
+/**
+ * PATCH /sites/:id/statut
+ * Mise à jour manuelle du statut d'un site (ADMIN uniquement)
+ */
+router.patch('/:id/statut', authMiddleware, roleGuard(['ADMIN']), async (req, res) => {
+  try {
+    const { statut } = req.body;
+    if (!['EN_ATTENTE', 'ACTIF', 'DESACTIVE'].includes(statut)) {
+      return res.status(400).json({ success: false, message: 'Statut invalide.' });
+    }
+
+    const site = await prisma.site.update({
+      where: { id: req.params.id },
+      data: { statut },
+    });
+
+    return res.json({
+      success: true,
+      message: `Statut du site mis à jour vers: ${statut}`,
+      site,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Erreur mise à jour statut.' });
+  }
+});
+
+/**
+ * POST /sites/:id/test-connexion
+ * Teste la liaison API RouterOS avec le Mikrotik via le tunnel
+ */
+router.post('/:id/test-connexion', authMiddleware, async (req, res) => {
+  try {
+    const site = await prisma.site.findUnique({ where: { id: req.params.id } });
+    if (!site) return res.status(404).json({ success: false, message: 'Site non trouvé.' });
+
+    const host = site.mikrotikHost || (site.tunnelIp ? site.tunnelIp.split('/')[0] : null);
+    const result = await pingRouter({
+      host,
+      port: site.mikrotikPort,
+      user: site.mikrotikUser,
+      password: site.mikrotikPassword,
+    });
+
+    if (result.online) {
+      await prisma.site.update({
+        where: { id: site.id },
+        data: { lastSeenAt: new Date() },
+      });
+    }
+
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Erreur lors du test de connexion.' });
+  }
+});
+
+module.exports = router;

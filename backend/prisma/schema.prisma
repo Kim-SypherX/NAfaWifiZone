@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  PROPRIETAIRE
+}
+
+enum SiteStatut {
+  EN_ATTENTE
+  ACTIF
+  DESACTIVE
+}
+
+enum TicketStatut {
+  DISPONIBLE
+  ACTIF
+  EXPIRE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  nom       String
+  email     String   @unique
+  password  String
+  role      Role     @default(AGENT)
+  siteId    String?
+  site      Site?    @relation("SiteUsers", fields: [siteId], references: [id], onDelete: SetNull)
+
+  // Relations
+  proprietaireSites Site[]   @relation("ProprietaireSites")
+  ticketsGeneres    Ticket[]
+  ventes            Vente[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Site {
+  id                    String      @id @default(cuid())
+  nom                   String
+  adresse               String?
+  subnetOctet           Int         @unique
+  mikrotikHost          String?
+  mikrotikUser          String?     @default("admin")
+  mikrotikPassword      String?     @default("")
+  mikrotikPort          Int         @default(8728)
+  statut                SiteStatut  @default(EN_ATTENTE)
+
+  // WireGuard VPN Details
+  wireguardPublicKey    String?
+  wireguardPrivateKey   String?
+  wireguardPresharedKey String?
+  tunnelIp              String?
+
+  // Onboarding security token
+  onboardingToken       String?     @unique
+  lastSeenAt            DateTime?
+
+  // Relations
+  proprietaireId        String?
+  proprietaire          User?       @relation("ProprietaireSites", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  users                 User[]      @relation("SiteUsers")
+  profils               Profil[]
+  tickets               Ticket[]
+  ventes                Vente[]
+
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+model Profil {
+  id        String   @id @default(cuid())
+  nom       String
+  duree     Int      // Durée en minutes (ex: 60 = 1h, 1440 = 24h)
+  debit     String   // Format MikroTik (ex: "2M/2M" ou "5M/10M")
+  prix      Float    // Prix en monnaie locale (ex: 100, 250, 500)
+  siteId    String
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  tickets   Ticket[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Ticket {
+  id           String       @id @default(cuid())
+  code         String       @unique
+  profilId     String
+  profil       Profil       @relation(fields: [profilId], references: [id])
+  siteId       String
+  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  statut       TicketStatut @default(DISPONIBLE)
+  modePaiement String?      @default("ESPECES") // ESPECES, WAVE, ORANGE_MONEY, etc.
+  agentId      String?
+  agent        User?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  vente        Vente?
+  usedAt       DateTime?
+  expiresAt    DateTime?
+
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Vente {
+  id       String   @id @default(cuid())
+  ticketId String   @unique
+  ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  montant  Float
+  siteId   String
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  agentId  String?
+  agent    User?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  date     DateTime @default(now())
+}
