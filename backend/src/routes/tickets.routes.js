@@ -11,12 +11,34 @@ const router = express.Router();
  * Génère un ticket WiFi en base de données et sur le Mikrotik rattaché
  * Accessible aux rôles AGENT et ADMIN
  */
-router.post('/generer', authMiddleware, roleGuard(['AGENT', 'ADMIN']), async (req, res) => {
+router.post('/generer', authMiddleware, roleGuard(['AGENT', 'ADMIN', 'PROPRIETAIRE']), async (req, res) => {
   try {
     const { siteId, profilId, modePaiement = 'ESPECES' } = req.body;
 
-    // Si c'est un agent, forcer son propre siteId
-    const effectiveSiteId = req.user.role === 'AGENT' ? req.user.siteId : (siteId || req.user.siteId);
+    let effectiveSiteId = siteId;
+
+    if (req.user.role === 'AGENT') {
+      effectiveSiteId = req.user.siteId;
+    } else if (req.user.role === 'PROPRIETAIRE') {
+      if (siteId) {
+        const site = await prisma.site.findFirst({
+          where: { id: siteId, proprietaireId: req.user.id },
+        });
+        if (!site) {
+          return res.status(403).json({ success: false, message: 'Ce site ne vous appartient pas.' });
+        }
+        effectiveSiteId = site.id;
+      } else {
+        const firstSite = await prisma.site.findFirst({
+          where: { proprietaireId: req.user.id },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!firstSite) {
+          return res.status(400).json({ success: false, message: 'Aucun site rattaché à votre compte propriétaire.' });
+        }
+        effectiveSiteId = firstSite.id;
+      }
+    }
 
     if (!effectiveSiteId) {
       return res.status(400).json({ success: false, message: 'siteId requis pour générer un ticket.' });
