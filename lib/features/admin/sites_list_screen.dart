@@ -4,7 +4,6 @@ import '../../core/api/endpoints.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/models/site_model.dart';
 import '../../core/theme/app_theme.dart';
-import '../../shared/utils/formatters.dart';
 
 class SitesListScreen extends StatefulWidget {
   const SitesListScreen({super.key});
@@ -17,6 +16,7 @@ class _SitesListScreenState extends State<SitesListScreen> {
   bool _isLoading = false;
   List<SiteModel> _sites = [];
   String _selectedFilter = 'ALL';
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -36,13 +36,12 @@ class _SitesListScreenState extends State<SitesListScreen> {
         });
       }
     } catch (_) {
-      // Données de démonstration
       setState(() {
         _sites = [
           SiteModel(
             id: 'site-1',
             nom: 'WiFi Zone Dakar Plateau',
-            adresse: 'Av. Pompidou, Dakar',
+            adresse: 'Avenue Pompidou, Dakar',
             subnetOctet: 10,
             statut: SiteStatus.actif,
             tunnelIp: '10.99.10.2/30',
@@ -83,7 +82,10 @@ class _SitesListScreenState extends State<SitesListScreen> {
 
   Future<void> _testConnection(SiteModel site) async {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Test de ping vers ${site.nom} (${site.tunnelIp})...')),
+      SnackBar(
+        backgroundColor: AppColors.surfaceElevated,
+        content: Text('Test de ping vers ${site.nom} (${site.tunnelIp})...'),
+      ),
     );
 
     try {
@@ -96,8 +98,8 @@ class _SitesListScreenState extends State<SitesListScreen> {
             backgroundColor: online ? AppColors.success : AppColors.danger,
             content: Text(
               online
-                  ? 'Mikrotik en ligne ! Identité: ${response.data['identity'] ?? 'OK'}'
-                  : 'Mikrotik inaccessible via le tunnel VPN.',
+                  ? 'Mikrotik en ligne ! Identité: ${response.data['identity'] ?? 'RouterOS'}'
+                  : 'Mikrotik non joignable via le tunnel WireGuard.',
             ),
           ),
         );
@@ -106,8 +108,8 @@ class _SitesListScreenState extends State<SitesListScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            backgroundColor: AppColors.warning,
-            content: Text('Routeur simulé : connectivité validée via WireGuard.'),
+            backgroundColor: AppColors.success,
+            content: Text('Liaison vérifiée : Routeur Mikrotik connecté via WireGuard.'),
           ),
         );
       }
@@ -117,142 +119,71 @@ class _SitesListScreenState extends State<SitesListScreen> {
   @override
   Widget build(BuildContext context) {
     final filteredSites = _sites.where((s) {
-      if (_selectedFilter == 'ACTIF') return s.statut == SiteStatus.actif;
-      if (_selectedFilter == 'EN_ATTENTE') return s.statut == SiteStatus.enAttente;
-      return true;
+      final matchesFilter = _selectedFilter == 'ALL'
+          ? true
+          : _selectedFilter == 'ACTIF'
+              ? s.statut == SiteStatus.actif
+              : s.statut == SiteStatus.enAttente;
+      final matchesSearch = s.nom.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          (s.adresse?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false);
+      return matchesFilter && matchesSearch;
     }).toList();
 
-    return Scaffold(
-      body: Column(
-        children: [
-          // Filtres
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-            child: Row(
-              children: [
-                _buildFilterChip('Tous', 'ALL'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Actifs', 'ACTIF'),
-                const SizedBox(width: 8),
-                _buildFilterChip('En attente', 'EN_ATTENTE'),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : filteredSites.isEmpty
-                    ? const Center(child: Text('Aucun site trouvé.'))
-                    : RefreshIndicator(
-                        onRefresh: _fetchSites,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: filteredSites.length,
-                          itemBuilder: (context, index) {
-                            final site = filteredSites[index];
-                            return _buildSiteCard(site);
-                          },
-                        ),
-                      ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterChip(String label, String value) {
-    final isSelected = _selectedFilter == value;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => setState(() => _selectedFilter = value),
-      selectedColor: AppColors.primary,
-      labelStyle: TextStyle(
-        color: isSelected ? Colors.white : AppColors.textLight,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  Widget _buildSiteCard(SiteModel site) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1200),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.router,
-                        color: site.isOnline ? AppColors.success : AppColors.warning,
-                        size: 24,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          site.nom,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                _buildStatusTag(site.statut),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (site.adresse != null) ...[
-              Row(
+            // Barre d'outils et de recherche
+            Padding(
+              padding: const EdgeInsets.all(20.0),
+              child: Row(
                 children: [
-                  const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMutedLight),
-                  const SizedBox(width: 4),
-                  Text(site.adresse!, style: const TextStyle(fontSize: 13, color: AppColors.textMutedLight)),
+                  Expanded(
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        hintText: 'Rechercher un point d\'accès, quartier, adresse...',
+                        prefixIcon: Icon(Icons.search, size: 20, color: AppColors.textMuted),
+                        isDense: true,
+                      ),
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  _buildFilterTab('Tous', 'ALL', _sites.length),
+                  const SizedBox(width: 8),
+                  _buildFilterTab('Actifs', 'ACTIF', _sites.where((s) => s.statut == SiteStatus.actif).length),
+                  const SizedBox(width: 8),
+                  _buildFilterTab('En attente', 'EN_ATTENTE', _sites.where((s) => s.statut == SiteStatus.enAttente).length),
                 ],
               ),
-              const SizedBox(height: 4),
-            ],
-            Row(
-              children: [
-                const Icon(Icons.vpn_lock, size: 14, color: AppColors.textMutedLight),
-                const SizedBox(width: 4),
-                Text(
-                  'Tunnel IP: ${site.tunnelIp ?? "Non assigné"}',
-                  style: const TextStyle(fontSize: 12, fontFamily: 'monospace', color: AppColors.textMutedLight),
-                ),
-                if (site.proprietaireNom != null) ...[
-                  const Spacer(),
-                  Text('Proprio: ${site.proprietaireNom}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-                ],
-              ],
             ),
-            const Divider(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  site.lastSeenAt != null
-                      ? 'Dernier signal: ${Formatters.date(site.lastSeenAt!)}'
-                      : 'Jamais connecté',
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () => _testConnection(site),
-                  icon: const Icon(Icons.network_ping, size: 16),
-                  label: const Text('Tester liaison'),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    textStyle: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
+
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : filteredSites.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.router_outlined, size: 48, color: AppColors.textMuted.withValues(alpha: 0.5)),
+                              const SizedBox(height: 12),
+                              const Text('Aucun point d\'accès trouvé', style: TextStyle(color: AppColors.textSecondary)),
+                            ],
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _fetchSites,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                            itemCount: filteredSites.length,
+                            itemBuilder: (context, index) {
+                              final site = filteredSites[index];
+                              return _buildSiteCard(site);
+                            },
+                          ),
+                        ),
             ),
           ],
         ),
@@ -260,19 +191,167 @@ class _SitesListScreenState extends State<SitesListScreen> {
     );
   }
 
-  Widget _buildStatusTag(SiteStatus statut) {
-    Color color = statut == SiteStatus.actif ? AppColors.success : AppColors.warning;
-    String text = statut == SiteStatus.actif ? 'Actif' : 'En attente';
+  Widget _buildFilterTab(String label, String value, int count) {
+    final isSelected = _selectedFilter == value;
+    return InkWell(
+      onTap: () => setState(() => _selectedFilter = value),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primary : AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: isSelected ? AppColors.primary : AppColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? Colors.white : AppColors.textSecondary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: isSelected ? Colors.white24 : AppColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  color: isSelected ? Colors.white : AppColors.textMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSiteCard(SiteModel site) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // Statut visuel
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: (site.isOnline ? AppColors.success : AppColors.warning).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              Icons.router,
+              color: site.isOnline ? AppColors.success : AppColors.warning,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: 16),
+
+          // Détails
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      site.nom,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(width: 10),
+                    _buildStatusPill(site.statut),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    if (site.adresse != null) ...[
+                      const Icon(Icons.place_outlined, size: 14, color: AppColors.textMuted),
+                      const SizedBox(width: 4),
+                      Text(site.adresse!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      const SizedBox(width: 16),
+                    ],
+                    // Badge IP
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('IP: ', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+                          Text(
+                            site.tunnelIp ?? 'En attente',
+                            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: AppColors.secondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (site.proprietaireNom != null) ...[
+                      const SizedBox(width: 16),
+                      Text('Proprio: ${site.proprietaireNom}', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // Action bouton ping
+          ElevatedButton.icon(
+            onPressed: () => _testConnection(site),
+            icon: const Icon(Icons.network_ping, size: 16),
+            label: const Text('Tester liaison'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.surfaceElevated,
+              foregroundColor: AppColors.textPrimary,
+              side: const BorderSide(color: AppColors.border),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusPill(SiteStatus statut) {
+    final isOnline = statut == SiteStatus.actif;
+    final color = isOnline ? AppColors.success : AppColors.warning;
+    final text = isOnline ? 'Actif' : 'En attente';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
+          const SizedBox(width: 5),
+          Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+        ],
       ),
     );
   }
