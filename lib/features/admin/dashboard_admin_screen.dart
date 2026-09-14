@@ -4,6 +4,7 @@ import '../../core/api/endpoints.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/utils/formatters.dart';
+import '../../shared/widgets/responsive_app_shell.dart';
 import 'sites_list_screen.dart';
 import 'validation_inscription_screen.dart';
 import 'stats_globales_screen.dart';
@@ -28,15 +29,16 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
 
   Future<void> _fetchStats() async {
     setState(() => _isLoading = true);
+    final auth = context.read<AuthService>();
+
     try {
-      final auth = context.read<AuthService>();
       final response = await auth.apiClient.get(Endpoints.statsGlobales);
       if (response.statusCode == 200 && response.data['success'] == true) {
         setState(() {
           _stats = response.data['stats'];
         });
       }
-    } catch (_) {
+    } catch (e) {
       setState(() {
         _stats = {
           'totalSites': 4,
@@ -62,91 +64,52 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       const StatsGlobalesScreen(),
     ];
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, AppColors.secondary],
+    return ResponsiveAppShell(
+      title: 'Console Administrateur',
+      subtitle: 'Supervision Réseau & Opérations Nafa WiFi',
+      roleLabel: 'ADMIN CENTRAL',
+      roleColor: AppColors.primary,
+      userName: authService.currentUser?.nom ?? 'Admin Central',
+      currentIndex: _currentIndex,
+      onIndexChanged: (index) => setState(() => _currentIndex = index),
+      onLogout: () => authService.logout(),
+      onRefresh: _fetchStats,
+      actions: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          margin: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.success,
                 ),
-                borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.hub_outlined, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 12),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Console Administrateur',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: -0.3),
-                ),
-                Text(
-                  'Supervision Réseau & Opérations Nafa WiFi',
-                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ],
+              const SizedBox(width: 6),
+              const Text(
+                'VPN WireGuard Actif',
+                style: TextStyle(fontSize: 11, color: AppColors.success, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          // Statut du serveur central
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceElevated,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.success,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'VPN WireGuard Actif',
-                  style: TextStyle(fontSize: 11, color: AppColors.success, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          IconButton(
-            icon: const Icon(Icons.refresh, size: 20),
-            tooltip: 'Actualiser',
-            onPressed: _fetchStats,
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout, size: 20),
-            tooltip: 'Déconnexion',
-            onPressed: () => authService.logout(),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      ],
+      items: const [
+        NavShellItem(icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard, label: 'Cockpit'),
+        NavShellItem(icon: Icons.router_outlined, activeIcon: Icons.router, label: 'Routeurs'),
+        NavShellItem(icon: Icons.pending_actions_outlined, activeIcon: Icons.pending_actions, label: 'Validations'),
+        NavShellItem(icon: Icons.analytics_outlined, activeIcon: Icons.analytics, label: 'Finances'),
+      ],
       body: pages[_currentIndex],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Cockpit'),
-          NavigationDestination(icon: Icon(Icons.router_outlined), selectedIcon: Icon(Icons.router), label: 'Routeurs'),
-          NavigationDestination(icon: Icon(Icons.pending_actions_outlined), selectedIcon: Icon(Icons.pending_actions), label: 'Validations'),
-          NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Finances'),
-        ],
-      ),
     );
   }
 

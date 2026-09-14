@@ -8,6 +8,7 @@ import '../../core/models/ticket_model.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/utils/formatters.dart';
 import '../../shared/widgets/ticket_card.dart';
+import '../../shared/widgets/responsive_app_shell.dart';
 import '../agent/impression_ticket_widget.dart';
 import 'inscription_site_screen.dart';
 import 'telechargement_script_screen.dart';
@@ -297,81 +298,38 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [AppColors.secondary, AppColors.primary]),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.wifi_tethering, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  auth.currentUser?.nom ?? 'Console Propriétaire',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: -0.3),
-                ),
-                const Text(
-                  'Gestion des Points d\'Accès & Guichet de Vente',
-                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, size: 20),
-            tooltip: 'Actualiser',
-            onPressed: () {
-              if (_currentTab == 0) _fetchMesSites();
-              if (_currentTab == 1) _fetchMesSites();
-              if (_currentTab == 2) _fetchMesVentes();
-              if (_currentTab == 3) _fetchStats();
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout, size: 20),
-            tooltip: 'Déconnexion',
-            onPressed: () => auth.logout(),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1200),
-          child: IndexedStack(
-            index: _currentTab,
-            children: [
-              _buildSitesTab(),
-              _buildGuichetVenteTab(),
-              _buildHistoriqueVentesTab(),
-              _buildStatsTab(),
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentTab,
-        onDestinationSelected: (index) {
-          setState(() => _currentTab = index);
-          if (index == 2) _fetchMesVentes();
-          if (index == 3) _fetchStats();
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.router_outlined), selectedIcon: Icon(Icons.router), label: 'Mes Stations'),
-          NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Vente Directe'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Mes Ventes'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Statistiques'),
+    return ResponsiveAppShell(
+      title: auth.currentUser?.nom ?? 'Console Propriétaire',
+      subtitle: 'Gestion des Points d\'Accès & Guichet de Vente',
+      roleLabel: 'PROPRIÉTAIRE & GÉRANT',
+      roleColor: AppColors.success,
+      userName: auth.currentUser?.nom ?? 'Propriétaire',
+      currentIndex: _currentTab,
+      onIndexChanged: (index) {
+        setState(() => _currentTab = index);
+        if (index == 2) _fetchMesVentes();
+        if (index == 3) _fetchStats();
+      },
+      onLogout: () => auth.logout(),
+      onRefresh: () {
+        if (_currentTab == 0) _fetchMesSites();
+        if (_currentTab == 1) _fetchMesSites();
+        if (_currentTab == 2) _fetchMesVentes();
+        if (_currentTab == 3) _fetchStats();
+      },
+      items: const [
+        NavShellItem(icon: Icons.router_outlined, activeIcon: Icons.router, label: 'Mes Stations'),
+        NavShellItem(icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale, label: 'Vente Directe'),
+        NavShellItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Mes Ventes'),
+        NavShellItem(icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart, label: 'Statistiques'),
+      ],
+      body: IndexedStack(
+        index: _currentTab,
+        children: [
+          _buildSitesTab(),
+          _buildGuichetVenteTab(),
+          _buildHistoriqueVentesTab(),
+          _buildStatsTab(),
         ],
       ),
     );
@@ -727,11 +685,11 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.of(context).size.width > 900 ? 4 : (MediaQuery.of(context).size.width > 600 ? 3 : 2),
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 1.45,
+                childAspectRatio: 1.55,
               ),
               itemCount: availableProfils.length,
               itemBuilder: (context, index) {

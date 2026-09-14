@@ -7,6 +7,7 @@ import '../../core/models/ticket_model.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/utils/formatters.dart';
 import '../../shared/widgets/ticket_card.dart';
+import '../../shared/widgets/responsive_app_shell.dart';
 import 'historique_ventes_screen.dart';
 import 'impression_ticket_widget.dart';
 
@@ -159,57 +160,38 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
   Widget build(BuildContext context) {
     final authService = context.watch<AuthService>();
 
+    return ResponsiveAppShell(
+      title: 'Guichet Vente WiFi Zone',
+      subtitle: '${authService.currentUser?.nom ?? "Agent"} • ${authService.currentUser?.siteNom ?? "Station Active"}',
+      roleLabel: 'AGENT GUICHET',
+      roleColor: AppColors.secondary,
+      userName: authService.currentUser?.nom ?? 'Agent Guichet',
+      currentIndex: _currentIndex,
+      onIndexChanged: (index) => setState(() => _currentIndex = index),
+      onLogout: () => authService.logout(),
+      onRefresh: _loadProfils,
+      items: const [
+        NavShellItem(icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale, label: 'Caisse & Vente'),
+        NavShellItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Historique des Ventes'),
+      ],
+      body: _buildBody(context, authService),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, AuthService authService) {
     if (_currentIndex == 1) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
-          title: const Text('Historique des Ventes'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => setState(() => _currentIndex = 0),
-          ),
-        ),
-        body: const HistoriqueVentesScreen(),
-      );
+      return const HistoriqueVentesScreen();
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Guichet Vente WiFi Zone', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            Text(
-              '${authService.currentUser?.nom ?? "Agent"} • ${authService.currentUser?.siteNom ?? "Station Active"}',
-              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.receipt_long_outlined, size: 20),
-            tooltip: 'Historique des ventes',
-            onPressed: () => setState(() => _currentIndex = 1),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout, size: 20),
-            tooltip: 'Déconnexion',
-            onPressed: () => authService.logout(),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 800),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
                       // Bandeau Station
                       Container(
                         padding: const EdgeInsets.all(18),
@@ -260,11 +242,11 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
                       GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: MediaQuery.of(context).size.width > 900 ? 4 : (MediaQuery.of(context).size.width > 600 ? 3 : 2),
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
-                          childAspectRatio: 1.45,
+                          childAspectRatio: 1.55,
                         ),
                         itemCount: _profils.length,
                         itemBuilder: (context, index) {
@@ -389,10 +371,7 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
                       ],
                     ],
                   ),
-                ),
-              ),
-            ),
-    );
+                );
   }
 
   Widget _buildPaymentTile(String label, String value, IconData icon, Color color) {
