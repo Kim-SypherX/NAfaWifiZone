@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/api/endpoints.dart';
 import '../../core/auth/auth_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/profil_form_widget.dart';
 import 'telechargement_script_screen.dart';
 
@@ -20,8 +21,9 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
 
   final List<ProfilFormData> _profils = [
     ProfilFormData(nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100),
-    ProfilFormData(nom: 'Pass 3 Heures', duree: 180, debit: '2M/2M', prix: 250),
-    ProfilFormData(nom: 'Pass 24 Heures', duree: 1440, debit: '3M/3M', prix: 500),
+    ProfilFormData(nom: 'Pass 3 Heures', duree: 180, debit: '3M/3M', prix: 250),
+    ProfilFormData(nom: 'Pass 24 Heures', duree: 1440, debit: '5M/5M', prix: 500),
+    ProfilFormData(nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000),
   ];
 
   @override
@@ -34,7 +36,7 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
   void _addProfil() {
     setState(() {
       _profils.add(
-        ProfilFormData(nom: 'Pass 7 Jours', duree: 10080, debit: '5M/5M', prix: 2500),
+        ProfilFormData(nom: 'Pass 7 Jours', duree: 10080, debit: '10M/10M', prix: 2500),
       );
     });
   }
@@ -64,7 +66,7 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
       if (response.statusCode == 201 && response.data['success'] == true) {
         final siteData = response.data['site'];
         if (mounted) {
-          Navigator.push(
+          Navigator.pushReplacement(
             context,
             MaterialPageRoute(
               builder: (_) => TelechargementScriptScreen(
@@ -76,9 +78,8 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
         }
       }
     } catch (_) {
-      // Simulation locale en cas de backend non démarré
       if (mounted) {
-        Navigator.push(
+        Navigator.pushReplacement(
           context,
           MaterialPageRoute(
             builder: (_) => TelechargementScriptScreen(
@@ -96,99 +97,204 @@ class _InscriptionSiteScreenState extends State<InscriptionSiteScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Inscription d\'un nouveau site'),
+        title: const Text('Enregistrer un Nouveau Point d\'Accès'),
+        elevation: 0,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Informations du Site WiFi',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-
-              TextFormField(
-                controller: _nomController,
-                decoration: const InputDecoration(
-                  labelText: 'Nom du site / Localisation',
-                  hintText: 'Ex: WiFi Zone Dakar Plateau',
-                  prefixIcon: Icon(Icons.store),
-                ),
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) return 'Le nom du site est requis';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-
-              TextFormField(
-                controller: _adresseController,
-                decoration: const InputDecoration(
-                  labelText: 'Adresse physique / Quartier',
-                  hintText: 'Ex: Rue 10, Dakar',
-                  prefixIcon: Icon(Icons.location_on_outlined),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 840),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 28.0),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Formules & Tarifs Souhaités',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  // Hero Header Banner
+                  Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          AppColors.primary.withValues(alpha: 0.15),
+                          AppColors.surfaceElevated,
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Icon(Icons.router, color: AppColors.primary, size: 28),
+                        ),
+                        const SizedBox(width: 16),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Provisionnement de Borne MikroTik v7',
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.textPrimary),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Remplissez les informations pour allouer votre tunnel WireGuard et générer votre script .rsc automatique.',
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  TextButton.icon(
-                    onPressed: _addProfil,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Ajouter un profil'),
+                  const SizedBox(height: 28),
+
+                  // Section 1 : Informations du site
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.business, size: 18, color: AppColors.primary),
+                            SizedBox(width: 8),
+                            Text(
+                              'INFORMATIONS GÉNÉRALES',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _nomController,
+                          decoration: const InputDecoration(
+                            labelText: 'Nom de la station / Emplacement *',
+                            hintText: 'Ex: WiFi Zone Dakar Plateau',
+                            prefixIcon: Icon(Icons.storefront, size: 18),
+                          ),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) return 'Le nom du site est requis';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _adresseController,
+                          decoration: const InputDecoration(
+                            labelText: 'Adresse physique ou Quartier',
+                            hintText: 'Ex: Avenue Pompidou, Dakar',
+                            prefixIcon: Icon(Icons.location_on_outlined, size: 18),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Section 2 : Formules & Tarifs
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.confirmation_number_outlined, size: 18, color: AppColors.secondary),
+                          SizedBox(width: 8),
+                          Text(
+                            'FORMULES & FORFAITS CLIENTS',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: _addProfil,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Ajouter une formule'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.surfaceElevated,
+                          foregroundColor: AppColors.secondary,
+                          side: BorderSide(color: AppColors.secondary.withValues(alpha: 0.4)),
+                          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _profils.length,
+                    itemBuilder: (context, index) {
+                      final p = _profils[index];
+                      return ProfilFormWidget(
+                        index: index,
+                        profil: p,
+                        onRemove: () {
+                          if (_profils.length > 1) {
+                            setState(() => _profils.removeAt(index));
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Il faut au moins une formule active.')),
+                            );
+                          }
+                        },
+                        onChanged: (updated) {
+                          setState(() => _profils[index] = updated);
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Bouton de validation
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton.icon(
+                      onPressed: _isSubmitting ? null : _submitInscription,
+                      icon: _isSubmitting
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                          : const Icon(Icons.cloud_upload_outlined),
+                      label: Text(
+                        _isSubmitting ? 'Génération du tunnel WireGuard...' : 'Inscrire le Site & Générer le Script .rsc',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _profils.length,
-                itemBuilder: (context, index) {
-                  final p = _profils[index];
-                  return ProfilFormWidget(
-                    profil: p,
-                    onRemove: () {
-                      if (_profils.length > 1) {
-                        setState(() => _profils.removeAt(index));
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Il faut au moins un profil actif.')),
-                        );
-                      }
-                    },
-                    onChanged: (updated) {
-                      setState(() => _profils[index] = updated);
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 24),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _isSubmitting ? null : _submitInscription,
-                  icon: _isSubmitting
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Icon(Icons.save),
-                  label: const Text('Inscrire le site & Générer le script Mikrotik', style: TextStyle(fontSize: 16)),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

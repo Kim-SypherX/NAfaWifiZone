@@ -128,6 +128,7 @@ router.post('/inscription', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN'])
             { nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100 },
             { nom: 'Pass 3 Heures', duree: 180, debit: '2M/2M', prix: 250 },
             { nom: 'Pass 24 Heures', duree: 1440, debit: '3M/3M', prix: 500 },
+            { nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000 },
           ],
         },
       },

@@ -9,8 +9,14 @@ import 'features/proprietaire/suivi_site_screen.dart';
 import 'core/models/user_model.dart';
 import 'routes/app_router.dart';
 
+import 'package:intl/date_symbol_data_local.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await initializeDateFormatting('fr_FR', null);
+  } catch (_) {}
 
   final authService = AuthService();
   await authService.tryAutoLogin();

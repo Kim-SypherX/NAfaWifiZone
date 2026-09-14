@@ -78,6 +78,17 @@ class _HistoriqueVentesScreenState extends State<HistoriqueVentesScreen> {
             modePaiement: 'ORANGE_MONEY',
             createdAt: DateTime.now().subtract(const Duration(hours: 4)),
           ),
+          TicketModel(
+            id: 't-4',
+            code: '8X91P0',
+            profilId: 'p-5',
+            profil: ProfilModel(id: 'p-5', nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000, siteId: 's-1'),
+            siteId: 's-1',
+            siteNom: 'WiFi Zone Dakar Plateau',
+            statut: TicketStatus.actif,
+            modePaiement: 'WAVE',
+            createdAt: DateTime.now().subtract(const Duration(days: 2)),
+          ),
         ];
       });
     } finally {

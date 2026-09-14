@@ -23,12 +23,14 @@ class ProfilFormData {
 }
 
 class ProfilFormWidget extends StatelessWidget {
+  final int index;
   final ProfilFormData profil;
   final VoidCallback onRemove;
   final ValueChanged<ProfilFormData> onChanged;
 
   const ProfilFormWidget({
     super.key,
+    this.index = 0,
     required this.profil,
     required this.onRemove,
     required this.onChanged,
@@ -36,94 +38,130 @@ class ProfilFormWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppColors.borderLight),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    initialValue: profil.nom,
-                    decoration: const InputDecoration(
-                      labelText: 'Nom du profil',
-                      hintText: 'Ex: Pass 1 Heure',
-                      isDense: true,
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    onChanged: (val) {
-                      profil.nom = val;
-                      onChanged(profil);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    initialValue: profil.prix.toStringAsFixed(0),
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Prix (FCFA)',
-                      hintText: '100',
-                      isDense: true,
+                    child: Text(
+                      'FORMULE #${index + 1}',
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
                     ),
-                    onChanged: (val) {
-                      profil.prix = double.tryParse(val) ?? 0;
-                      onChanged(profil);
-                    },
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-                  onPressed: onRemove,
-                  tooltip: 'Supprimer ce profil',
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    initialValue: profil.duree.toString(),
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Durée (minutes)',
-                      hintText: '60',
-                      isDense: true,
-                    ),
-                    onChanged: (val) {
-                      profil.duree = int.tryParse(val) ?? 60;
-                      onChanged(profil);
-                    },
+                  const SizedBox(width: 8),
+                  Text(
+                    profil.nom.isNotEmpty ? profil.nom : 'Nouvelle Formule',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textPrimary),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
-                    initialValue: profil.debit,
-                    decoration: const InputDecoration(
-                      labelText: 'Débit (Up/Down)',
-                      hintText: '2M/2M',
-                      isDense: true,
-                    ),
-                    onChanged: (val) {
-                      profil.debit = val;
-                      onChanged(profil);
-                    },
+                ],
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
+                onPressed: onRemove,
+                tooltip: 'Supprimer ce profil',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextFormField(
+                  initialValue: profil.nom,
+                  decoration: const InputDecoration(
+                    labelText: 'Nom du forfait',
+                    hintText: 'Ex: Pass 1 Heure',
+                    prefixIcon: Icon(Icons.confirmation_number_outlined, size: 18),
+                    isDense: true,
                   ),
+                  onChanged: (val) {
+                    profil.nom = val;
+                    onChanged(profil);
+                  },
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: TextFormField(
+                  initialValue: profil.prix.toStringAsFixed(0),
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Prix (FCFA)',
+                    hintText: '100',
+                    prefixIcon: Icon(Icons.payments_outlined, size: 18),
+                    isDense: true,
+                  ),
+                  onChanged: (val) {
+                    profil.prix = double.tryParse(val) ?? 0;
+                    onChanged(profil);
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  initialValue: profil.duree.toString(),
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Durée (minutes)',
+                    hintText: '60',
+                    prefixIcon: Icon(Icons.timer_outlined, size: 18),
+                    isDense: true,
+                  ),
+                  onChanged: (val) {
+                    profil.duree = int.tryParse(val) ?? 60;
+                    onChanged(profil);
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  initialValue: profil.debit,
+                  decoration: const InputDecoration(
+                    labelText: 'Débit alloué (Up/Down)',
+                    hintText: '2M/2M',
+                    prefixIcon: Icon(Icons.speed, size: 18),
+                    isDense: true,
+                  ),
+                  onChanged: (val) {
+                    profil.debit = val;
+                    onChanged(profil);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -58,6 +58,7 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
           ProfilModel(id: 'p-2', nom: 'Pass 3 Heures', duree: 180, debit: '3M/3M', prix: 250, siteId: 'site-demo'),
           ProfilModel(id: 'p-3', nom: 'Pass 24 Heures', duree: 1440, debit: '5M/5M', prix: 500, siteId: 'site-demo'),
           ProfilModel(id: 'p-4', nom: 'Pass 7 Jours', duree: 10080, debit: '10M/10M', prix: 2500, siteId: 'site-demo'),
+          ProfilModel(id: 'p-5', nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000, siteId: 'site-demo'),
         ];
         _selectedProfil = _profils.first;
       });

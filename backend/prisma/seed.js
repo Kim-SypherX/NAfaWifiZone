@@ -80,23 +80,25 @@ async function main() {
 
   // 5. Création des profils tarifaires par défaut pour le site
   const existingProfils = await prisma.profil.findMany({ where: { siteId: site.id } });
-  if (existingProfils.length === 0) {
-    const profilsData = [
-      { nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100 },
-      { nom: 'Pass 3 Heures', duree: 180, debit: '2M/2M', prix: 250 },
-      { nom: 'Pass 24 Heures', duree: 1440, debit: '3M/3M', prix: 500 },
-      { nom: 'Pass 7 Jours', duree: 10080, debit: '5M/5M', prix: 2500 },
-    ];
+  const profilsData = [
+    { nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100 },
+    { nom: 'Pass 3 Heures', duree: 180, debit: '2M/2M', prix: 250 },
+    { nom: 'Pass 24 Heures', duree: 1440, debit: '3M/3M', prix: 500 },
+    { nom: 'Pass 7 Jours', duree: 10080, debit: '5M/5M', prix: 2500 },
+    { nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000 },
+  ];
 
-    for (const p of profilsData) {
+  for (const p of profilsData) {
+    const exists = existingProfils.some((ep) => ep.nom === p.nom);
+    if (!exists) {
       await prisma.profil.create({
         data: {
           ...p,
           siteId: site.id,
         },
       });
+      console.log(`🏷️  Profil ${p.nom} créé pour le site ${site.nom}`);
     }
-    console.log(`🏷️  Profils tarifaires créés pour le site ${site.nom}`);
   }
 
   console.log('✅ Base de données initialisée avec succès !');

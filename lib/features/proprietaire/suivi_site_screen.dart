@@ -71,6 +71,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
         ProfilModel(id: 'p-2', nom: 'Pass 3 Heures', duree: 180, debit: '3M/3M', prix: 250, siteId: 'site-proprio-1'),
         ProfilModel(id: 'p-3', nom: 'Pass 24 Heures', duree: 1440, debit: '5M/5M', prix: 500, siteId: 'site-proprio-1'),
         ProfilModel(id: 'p-4', nom: 'Pass 7 Jours', duree: 10080, debit: '10M/10M', prix: 2500, siteId: 'site-proprio-1'),
+        ProfilModel(id: 'p-5', nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000, siteId: 'site-proprio-1'),
       ];
 
       final sampleSites = [
@@ -196,6 +197,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
             {'nom': 'Pass 3 Heures', 'count': 25, 'chiffreAffaires': 6250},
             {'nom': 'Pass 24 Heures', 'count': 12, 'chiffreAffaires': 6000},
             {'nom': 'Pass 7 Jours', 'count': 3, 'chiffreAffaires': 7500},
+            {'nom': 'Pass 1 Mois', 'count': 4, 'chiffreAffaires': 40000},
           ],
         };
       });
@@ -858,115 +860,132 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
   Widget _buildHistoriqueVentesTab() {
     final totalEncaisse = _mesVentes.fold<double>(0, (sum, t) => sum + (t.profil?.prix ?? 0));
 
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
+    return RefreshIndicator(
+      onRefresh: _fetchMesVentes,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Encaissé (Mes Sites)', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                      const SizedBox(height: 4),
+                      Text(
+                        Formatters.currency(totalEncaisse),
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.success),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '${_mesVentes.length} tickets émis',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Total Encaissé (Mes Sites)', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                    const SizedBox(height: 4),
-                    Text(
-                      Formatters.currency(totalEncaisse),
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.success),
-                    ),
-                  ],
-                ),
-                Text(
-                  '${_mesVentes.length} tickets émis',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
+            const SizedBox(height: 24),
 
-          Expanded(
-            child: _isLoadingVentes
-                ? const Center(child: CircularProgressIndicator())
-                : _mesVentes.isEmpty
-                    ? const Center(child: Text('Aucune vente enregistrée sur vos stations.'))
-                    : RefreshIndicator(
-                        onRefresh: _fetchMesVentes,
-                        child: ListView.builder(
-                          itemCount: _mesVentes.length,
-                          itemBuilder: (context, index) {
-                            final ticket = _mesVentes[index];
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Row(
+            const Text(
+              'HISTORIQUE DES VENTES RÉCENTES',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 14),
+
+            if (_isLoadingVentes)
+              const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
+            else if (_mesVentes.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: const Center(child: Text('Aucune vente enregistrée sur vos stations.')),
+              )
+            else
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _mesVentes.length,
+                itemBuilder: (context, index) {
+                  final ticket = _mesVentes[index];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.wifi, color: AppColors.primary, size: 20),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(Icons.wifi, color: AppColors.primary, size: 20),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Text(
-                                              ticket.code,
-                                              style: const TextStyle(
-                                                fontFamily: 'monospace',
-                                                fontWeight: FontWeight.w900,
-                                                fontSize: 16,
-                                                color: AppColors.secondary,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text('(${ticket.modePaiement})', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${ticket.siteNom ?? "Station"} • ${ticket.profil?.nom ?? "Pass"} • ${Formatters.date(ticket.createdAt)}',
-                                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
                                   Text(
-                                    Formatters.currency(ticket.profil?.prix ?? 0),
-                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.success),
+                                    ticket.code,
+                                    style: const TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 16,
+                                      color: AppColors.secondary,
+                                    ),
                                   ),
                                   const SizedBox(width: 8),
-                                  IconButton(
-                                    icon: const Icon(Icons.print, size: 20, color: AppColors.textMuted),
-                                    tooltip: 'Réimprimer',
-                                    onPressed: () => ImpressionTicketWidget.printTicket(context, ticket),
-                                  ),
+                                  Text('(${ticket.modePaiement})', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                                 ],
                               ),
-                            );
-                          },
+                              const SizedBox(height: 2),
+                              Text(
+                                '${ticket.siteNom ?? "Station"} • ${ticket.profil?.nom ?? "Pass"} • ${Formatters.date(ticket.createdAt)}',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-          ),
-        ],
+                        Text(
+                          Formatters.currency(ticket.profil?.prix ?? 0),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.success),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: const Icon(Icons.print, size: 20, color: AppColors.textMuted),
+                          tooltip: 'Réimprimer',
+                          onPressed: () => ImpressionTicketWidget.printTicket(context, ticket),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

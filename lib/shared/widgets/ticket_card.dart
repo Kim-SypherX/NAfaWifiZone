@@ -170,22 +170,12 @@ class TicketCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return Flex(
-                      direction: Axis.horizontal,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: List.generate(
-                        (constraints.constrainWidth() / 10).floor(),
-                        (_) => const SizedBox(
-                          width: 5,
-                          height: 1,
-                          child: DecoratedBox(decoration: BoxDecoration(color: AppColors.border)),
-                        ),
-                      ),
-                    );
-                  },
+              const Expanded(
+                child: SizedBox(
+                  height: 2,
+                  child: CustomPaint(
+                    painter: DashedLinePainter(color: AppColors.border),
+                  ),
                 ),
               ),
               Container(
@@ -294,4 +284,30 @@ class TicketCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class DashedLinePainter extends CustomPainter {
+  final Color color;
+  const DashedLinePainter({this.color = AppColors.border});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+
+    const dashWidth = 5.0;
+    const dashSpace = 4.0;
+    double startX = 0;
+    final y = size.height / 2;
+
+    while (startX < size.width) {
+      canvas.drawLine(Offset(startX, y), Offset(startX + dashWidth, y), paint);
+      startX += dashWidth + dashSpace;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

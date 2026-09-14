@@ -42,7 +42,11 @@ class ProfilModel {
     if (duree == 60) return '1 Heure';
     if (duree < 1440) return '${duree ~/ 60} Heures';
     if (duree == 1440) return '24 Heures (1 Jour)';
-    final days = duree ~/ 1440;
-    return '$days Jours';
+    if (duree < 43200) {
+      final days = duree ~/ 1440;
+      return '$days Jours';
+    }
+    final months = duree ~/ 43200;
+    return months == 1 ? '1 Mois (30 Jours)' : '$months Mois';
   }
 }
