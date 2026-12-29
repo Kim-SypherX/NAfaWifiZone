@@ -26,7 +26,7 @@ router.get('/', authMiddleware, async (req, res) => {
     const sites = await prisma.site.findMany({
       where,
       include: {
-        profils: true,
+        profils: { orderBy: [{ duree: 'asc' }, { prix: 'asc' }] },
         proprietaire: {
           select: { id: true, nom: true, email: true },
         },
@@ -53,7 +53,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
     const site = await prisma.site.findUnique({
       where: { id: req.params.id },
       include: {
-        profils: true,
+        profils: { orderBy: [{ duree: 'asc' }, { prix: 'asc' }] },
         proprietaire: {
           select: { id: true, nom: true, email: true },
         },
@@ -159,6 +159,209 @@ router.post('/inscription', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN'])
       success: false,
       message: error.message || 'Erreur lors de l\'inscription du site.',
     });
+  }
+});
+
+/**
+ * Vérifie que la station existe et que l'utilisateur a le droit de la modifier
+ */
+async function findManagedSite(siteId, user) {
+  const site = await prisma.site.findUnique({ where: { id: siteId } });
+  if (!site) {
+    return { error: { status: 404, message: 'Site introuvable.' } };
+  }
+  if (user.role === 'PROPRIETAIRE' && site.proprietaireId !== user.id) {
+    return { error: { status: 403, message: 'Accès interdit à ce site.' } };
+  }
+  return { site };
+}
+
+function validateProfilPayload(body) {
+  const nom = typeof body.nom === 'string' ? body.nom.trim() : '';
+  const duree = Number(body.duree);
+  const debit = typeof body.debit === 'string' && body.debit.trim() !== '' ? body.debit.trim() : '2M/2M';
+  const prix = Number(body.prix);
+
+  if (!nom || nom.length > 100) {
+    return { error: 'Le nom de la formule est obligatoire (100 caractères max).' };
+  }
+  if (!Number.isInteger(duree) || duree < 1 || duree > 525600) {
+    return { error: 'La durée doit être un entier compris entre 1 et 525600 minutes.' };
+  }
+  if (!/^[0-9]+[kKmMgG]?\/[0-9]+[kKmMgG]?$/.test(debit)) {
+    return { error: 'Format de débit invalide (ex. 2M/2M ou 512k/1M).' };
+  }
+  if (!Number.isFinite(prix) || prix < 0 || prix > 1000000) {
+    return { error: 'Le prix doit être un montant valide entre 0 et 1 000 000 FCFA.' };
+  }
+
+  return { data: { nom, duree, debit, prix } };
+}
+
+async function listSortedProfils(siteId) {
+  return prisma.profil.findMany({
+    where: { siteId },
+    orderBy: [{ duree: 'asc' }, { prix: 'asc' }],
+  });
+}
+
+/**
+ * PATCH /sites/:id
+ * Met à jour les informations générales d'une station (nom, adresse)
+ */
+router.patch('/:id', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
+  try {
+    const check = await findManagedSite(req.params.id, req.user);
+    if (check.error) {
+      return res.status(check.error.status).json({ success: false, message: check.error.message });
+    }
+
+    const nom = typeof req.body.nom === 'string' ? req.body.nom.trim() : check.site.nom;
+    if (!nom || nom.length > 120) {
+      return res.status(400).json({ success: false, message: 'Le nom de la station est obligatoire (120 caractères max).' });
+    }
+
+    const hasAdresse = Object.prototype.hasOwnProperty.call(req.body, 'adresse');
+    const adresse = hasAdresse
+      ? (typeof req.body.adresse === 'string' && req.body.adresse.trim() !== '' ? req.body.adresse.trim() : null)
+      : check.site.adresse;
+
+    const site = await prisma.site.update({
+      where: { id: check.site.id },
+      data: { nom, adresse },
+      include: {
+        profils: { orderBy: [{ duree: 'asc' }, { prix: 'asc' }] },
+      },
+    });
+
+    return res.json({
+      success: true,
+      message: 'Informations de la station mises à jour.',
+      site,
+    });
+  } catch (error) {
+    console.error('Erreur mise à jour site:', error);
+    return res.status(500).json({ success: false, message: 'Erreur lors de la mise à jour de la station.' });
+  }
+});
+
+/**
+ * POST /sites/:id/profils
+ * Ajoute une nouvelle formule tarifaire à une station existante
+ */
+router.post('/:id/profils', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
+  try {
+    const check = await findManagedSite(req.params.id, req.user);
+    if (check.error) {
+      return res.status(check.error.status).json({ success: false, message: check.error.message });
+    }
+
+    const parsed = validateProfilPayload(req.body || {});
+    if (parsed.error) {
+      return res.status(400).json({ success: false, message: parsed.error });
+    }
+
+    const profil = await prisma.profil.create({
+      data: {
+        ...parsed.data,
+        siteId: check.site.id,
+      },
+    });
+
+    const profils = await listSortedProfils(check.site.id);
+    return res.status(201).json({
+      success: true,
+      message: 'Formule ajoutée avec succès.',
+      profil,
+      profils,
+    });
+  } catch (error) {
+    console.error('Erreur ajout profil:', error);
+    return res.status(500).json({ success: false, message: 'Erreur lors de l\'ajout de la formule.' });
+  }
+});
+
+/**
+ * PUT /sites/:id/profils/:profilId
+ * Modifie une formule tarifaire existante (nom, durée, débit, prix)
+ */
+router.put('/:id/profils/:profilId', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
+  try {
+    const check = await findManagedSite(req.params.id, req.user);
+    if (check.error) {
+      return res.status(check.error.status).json({ success: false, message: check.error.message });
+    }
+
+    const existant = await prisma.profil.findFirst({
+      where: { id: req.params.profilId, siteId: check.site.id },
+    });
+    if (!existant) {
+      return res.status(404).json({ success: false, message: 'Formule introuvable sur cette station.' });
+    }
+
+    const parsed = validateProfilPayload(req.body || {});
+    if (parsed.error) {
+      return res.status(400).json({ success: false, message: parsed.error });
+    }
+
+    const profil = await prisma.profil.update({
+      where: { id: existant.id },
+      data: parsed.data,
+    });
+
+    const profils = await listSortedProfils(check.site.id);
+    return res.json({
+      success: true,
+      message: 'Formule mise à jour avec succès.',
+      profil,
+      profils,
+    });
+  } catch (error) {
+    console.error('Erreur modification profil:', error);
+    return res.status(500).json({ success: false, message: 'Erreur lors de la modification de la formule.' });
+  }
+});
+
+/**
+ * DELETE /sites/:id/profils/:profilId
+ * Supprime une formule si aucun ticket ni paiement n'y est rattaché
+ */
+router.delete('/:id/profils/:profilId', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
+  try {
+    const check = await findManagedSite(req.params.id, req.user);
+    if (check.error) {
+      return res.status(check.error.status).json({ success: false, message: check.error.message });
+    }
+
+    const existant = await prisma.profil.findFirst({
+      where: { id: req.params.profilId, siteId: check.site.id },
+    });
+    if (!existant) {
+      return res.status(404).json({ success: false, message: 'Formule introuvable sur cette station.' });
+    }
+
+    const [ticketCount, paiementCount] = await Promise.all([
+      prisma.ticket.count({ where: { profilId: existant.id } }),
+      prisma.paiement.count({ where: { profilId: existant.id } }),
+    ]);
+
+    if (ticketCount > 0 || paiementCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Suppression impossible : ${ticketCount} ticket(s) et ${paiementCount} paiement(s) utilisent déjà cette formule. Modifiez-la à la place.`,
+      });
+    }
+
+    await prisma.profil.delete({ where: { id: existant.id } });
+    const profils = await listSortedProfils(check.site.id);
+    return res.json({
+      success: true,
+      message: 'Formule supprimée.',
+      profils,
+    });
+  } catch (error) {
+    console.error('Erreur suppression profil:', error);
+    return res.status(500).json({ success: false, message: 'Erreur lors de la suppression de la formule.' });
   }
 });
 
