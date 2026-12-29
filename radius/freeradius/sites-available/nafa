@@ -1,0 +1,60 @@
+#
+#  Serveur virtuel Nafa WiFi Zone.
+#
+#  Les routeurs MikroTik (10.99.X.2) envoient leurs requetes d'authentification
+#  et de comptabilite. Toute la decision est deleguee au backend via nafa_rest :
+#  un ticket vendu sur une station est valable sur toutes les stations actives
+#  du meme proprietaire.
+#
+server nafa {
+	listen {
+		type = auth
+		ipaddr = *
+		port = 1812
+	}
+
+	listen {
+		type = acct
+		ipaddr = *
+		port = 1813
+	}
+
+	authorize {
+		preprocess
+
+		#  Le backend renvoie control:Cleartext-Password (ticket valide)
+		#  ou control:Auth-Type := Reject. Un echec backend rejette la demande.
+		nafa_rest
+
+		#  Verification du mot de passe : le portail envoie code/code
+		chap
+		pap
+	}
+
+	authenticate {
+		Auth-Type PAP {
+			pap
+		}
+		Auth-Type CHAP {
+			chap
+		}
+	}
+
+	preacct {
+		preprocess
+		acct_unique
+	}
+
+	accounting {
+		nafa_rest
+	}
+
+	session {
+	}
+
+	post-auth {
+		Post-Auth-Type REJECT {
+			attr_filter.access_reject
+		}
+	}
+}

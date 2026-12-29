@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.example.nafa_wifi_zone"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

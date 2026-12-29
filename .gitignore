@@ -48,3 +48,8 @@ app.*.map.json
 backend/node_modules/
 backend/.env
 backend/.env.local
+
+# Lab virtuel MikroTik CHR (disques VM, logs, cles locales)
+lab/.images/
+lab/.vms/
+lab/.state/

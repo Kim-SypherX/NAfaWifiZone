@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'auth_service.dart';
 import '../models/user_model.dart';
+import '../../routes/app_router.dart';
 
 class RoleGuard extends StatelessWidget {
   final List<UserRole> allowedRoles;
@@ -43,7 +44,12 @@ class RoleGuard extends StatelessWidget {
                     ),
                     const SizedBox(height: 24),
                     ElevatedButton(
-                      onPressed: () => authService.logout(),
+                      onPressed: () async {
+                        await authService.logout();
+                        if (context.mounted) {
+                          Navigator.of(context).pushNamedAndRemoveUntil(AppRouter.login, (route) => false);
+                        }
+                      },
                       child: const Text('Se déconnecter'),
                     ),
                   ],

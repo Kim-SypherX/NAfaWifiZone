@@ -47,11 +47,13 @@ class SiteModel {
     }
 
     final profilsList = (json['profils'] as List<dynamic>?)
-            ?.map((p) => ProfilModel.fromJson(p as Map<String, dynamic>))
+            ?.map((p) => ProfilModel.fromJson(Map<String, dynamic>.from(p as Map)))
             .toList() ??
         [];
 
-    final countMap = json['_count'] as Map<String, dynamic>?;
+    final countMap = json['_count'] is Map
+        ? Map<String, dynamic>.from(json['_count'] as Map)
+        : null;
 
     return SiteModel(
       id: json['id']?.toString() ?? '',
@@ -98,7 +100,7 @@ class SiteModel {
   String get statutDisplayName {
     switch (statut) {
       case SiteStatus.actif:
-        return 'Actif & Connecté';
+        return 'Validée';
       case SiteStatus.enAttente:
         return 'En attente de configuration';
       case SiteStatus.desactive:
@@ -107,4 +109,7 @@ class SiteModel {
   }
 
   bool get isOnline => statut == SiteStatus.actif;
+
+  /// Le routeur a donné signe de vie récemment (même fenêtre de 12 min que le backend, routes/reseau.routes.js).
+  bool get joignable => lastSeenAt != null && DateTime.now().difference(lastSeenAt!) < const Duration(minutes: 12);
 }

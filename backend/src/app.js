@@ -8,6 +8,11 @@ const sitesRoutes = require('./routes/sites.routes');
 const onboardingRoutes = require('./routes/onboarding.routes');
 const ticketsRoutes = require('./routes/tickets.routes');
 const statsRoutes = require('./routes/stats.routes');
+const radiusRoutes = require('./routes/radius.routes');
+const equipementsRoutes = require('./routes/equipements.routes');
+const reseauRoutes = require('./routes/reseau.routes');
+const paiementsRoutes = require('./routes/paiements.routes');
+const paiementService = require('./services/paiementService');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -16,20 +21,28 @@ const PORT = process.env.PORT || 3000;
 app.use(cors({
   origin: '*', // Permettre les requêtes depuis l'app Flutter (Web/Desktop/Mobile)
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Passerelle-Token', 'SiraPay-Signature', 'SiraPay-Evenement', 'SiraPay-Notification-Id'],
 }));
-app.use(express.json());
+app.use(express.json({
+  // Conserve les octets exacts de la requête pour vérifier le HMAC-SHA256 SiraPay
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }
 
+const { startDiscoveryService, getLocalIps } = require('./services/discoveryService');
+
 // Route de santé / ping
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'Nafa Wifi Zone API',
+    localIps: getLocalIps().map((i) => i.ip),
     timestamp: new Date().toISOString(),
   });
 });
@@ -40,6 +53,10 @@ app.use('/sites', sitesRoutes);
 app.use('/onboarding', onboardingRoutes);
 app.use('/tickets', ticketsRoutes);
 app.use('/stats', statsRoutes);
+app.use('/radius', radiusRoutes);
+app.use('/equipements', equipementsRoutes);
+app.use('/reseau', reseauRoutes);
+app.use('/paiements', paiementsRoutes);
 
 // Gestion des routes inexistantes (404)
 app.use((req, res) => {
@@ -60,12 +77,22 @@ app.use((err, req, res, next) => {
 
 // Démarrage du serveur si exécuté directement
 if (require.main === module) {
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
+    const localIps = getLocalIps();
     console.log(`===============================================`);
-    console.log(`🚀 Nafa WiFi Zone Backend démarré sur le port ${PORT}`);
-    console.log(`📡 URL API : http://localhost:${PORT}`);
-    console.log(`🩺 Health Check : http://localhost:${PORT}/health`);
+    console.log(`Nafa WiFi Zone Backend demarre sur 0.0.0.0:${PORT}`);
+    console.log(`Acces local : http://localhost:${PORT}`);
+    localIps.forEach((item) => {
+      console.log(`Acces reseau (${item.interface}) : http://${item.ip}:${PORT}`);
+    });
+    console.log(`Health Check : http://localhost:${PORT}/health`);
     console.log(`===============================================`);
+
+    // Démarrage du service de découverte automatique Wi-Fi
+    startDiscoveryService(PORT);
+
+    // Remise en stock des tickets reserves pour des paiements non aboutis
+    paiementService.demarrerNettoyage();
   });
 }
 

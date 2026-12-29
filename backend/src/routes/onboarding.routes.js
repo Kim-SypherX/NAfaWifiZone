@@ -1,15 +1,48 @@
 const express = require('express');
 const prisma = require('../config/database');
 const authMiddleware = require('../middlewares/auth');
-const { generateOnboardingScript } = require('../services/onboardingService');
+const { generateOnboardingScript, generateCaptiveLoginHtml } = require('../services/onboardingService');
 
 const router = express.Router();
 
 /**
- * GET /sites/:id/script-onboarding
+ * GET /onboarding/login-template/:siteId
+ * Endpoint public appelé par /tool fetch sur le Mikrotik pour récupérer
+ * la page captive login.html personnalisée avec redirection vers l'espace client Flutter
+ */
+router.get('/login-template/:siteId', async (req, res) => {
+  try {
+    const { siteId } = req.params;
+    let site = null;
+    try {
+      site = await prisma.site.findUnique({
+        where: { id: siteId },
+      });
+    } catch (dbErr) {
+      console.warn(`[login-template] Base de données non connectée, utilisation fallback pour siteId=${siteId}`);
+    }
+
+    if (!site) {
+      site = { id: siteId, nom: 'Nafa WiFi Zone' };
+    }
+
+    const html = generateCaptiveLoginHtml(site);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return res.send(html);
+  } catch (error) {
+    console.error('Erreur génération login-template:', error);
+    const fallbackSite = { id: req.params.siteId || 'site-nafa', nom: 'Nafa WiFi Zone' };
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(generateCaptiveLoginHtml(fallbackSite));
+  }
+});
+
+/**
+ * GET /sites/:id/script-onboarding & /:id/script-onboarding
  * Téléchargement ou visualisation du script .rsc pour un site
  */
-router.get('/sites/:id/script-onboarding', authMiddleware, async (req, res) => {
+const handleScriptOnboarding = async (req, res) => {
   try {
     const site = await prisma.site.findUnique({
       where: { id: req.params.id },
@@ -48,7 +81,10 @@ router.get('/sites/:id/script-onboarding', authMiddleware, async (req, res) => {
     console.error('Erreur génération script .rsc:', error);
     return res.status(500).json({ success: false, message: 'Erreur lors de la génération du script.' });
   }
-});
+};
+
+router.get('/sites/:id/script-onboarding', authMiddleware, handleScriptOnboarding);
+router.get('/:id/script-onboarding', authMiddleware, handleScriptOnboarding);
 
 /**
  * POST /onboarding/checkin
@@ -57,7 +93,7 @@ router.get('/sites/:id/script-onboarding', authMiddleware, async (req, res) => {
  */
 router.post('/checkin', async (req, res) => {
   try {
-    const { token, siteId } = req.body;
+    const { token, siteId, board, version, uptime } = req.body;
 
     if (!token || !siteId) {
       return res.status(400).json({
@@ -87,10 +123,13 @@ router.post('/checkin', async (req, res) => {
       data: {
         statut: 'ACTIF',
         lastSeenAt: new Date(),
+        ...(board ? { routerBoard: String(board).slice(0, 80) } : {}),
+        ...(version ? { routerosVersion: String(version).slice(0, 40) } : {}),
+        ...(uptime ? { uptime: String(uptime).slice(0, 40) } : {}),
       },
     });
 
-    console.log(`🎉 [Checkin] Site activé avec succès: ${site.nom} (${site.id})`);
+    console.log(`[Checkin] Site active avec succes: ${site.nom} (${site.id})`);
 
     return res.json({
       success: true,

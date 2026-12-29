@@ -3,10 +3,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'endpoints.dart';
 
 class ApiClient {
+  static final ApiClient _instance = ApiClient._internal();
+  factory ApiClient() => _instance;
+
   late final Dio dio;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
-  ApiClient() {
+  ApiClient._internal() {
     dio = Dio(
       BaseOptions(
         baseUrl: Endpoints.baseUrl,
@@ -61,6 +64,21 @@ class ApiClient {
 
   Future<Response> patch(String path, {dynamic data}) {
     return dio.patch(path, data: data);
+  }
+
+  /// Message lisible pour l'utilisateur à partir d'une erreur d'appel API.
+  static String messageErreur(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map && data['message'] != null) return '${data['message']}';
+      if (e.error is String) return e.error as String;
+      return 'Impossible de contacter le serveur. Vérifiez votre connexion.';
+    }
+    return 'Une erreur inattendue est survenue.';
+  }
+
+  void updateBaseUrl(String newBaseUrl) {
+    dio.options.baseUrl = newBaseUrl;
   }
 
   Future<Response> delete(String path) {

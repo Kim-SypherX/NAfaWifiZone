@@ -61,49 +61,16 @@ class AuthService extends ChangeNotifier {
     return false;
   }
 
-  /// Démonstration rapide : connexion locale avec rôles prédéfinis sans bloquer si le backend est hors ligne
-  Future<void> demoLogin(UserRole role) async {
-    _isLoading = true;
-    notifyListeners();
-
-    await Future.delayed(const Duration(milliseconds: 400));
-
-    switch (role) {
-      case UserRole.admin:
-        _currentUser = UserModel(
-          id: 'admin-demo-1',
-          nom: 'Administrateur Principal',
-          email: 'admin@nafawifi.com',
-          role: UserRole.admin,
-        );
-        break;
-      case UserRole.proprietaire:
-        _currentUser = UserModel(
-          id: 'proprio-demo-1',
-          nom: 'Mamadou Diop',
-          email: 'proprio@nafawifi.com',
-          role: UserRole.proprietaire,
-        );
-        break;
-      case UserRole.agent:
-        _currentUser = UserModel(
-          id: 'agent-demo-1',
-          nom: 'Fatou Ndiaye (Guichet)',
-          email: 'agent@nafawifi.com',
-          role: UserRole.agent,
-          siteId: 'site-demo-1',
-          siteNom: 'WiFi Zone Dakar Plateau',
-        );
-        break;
-    }
-
-    _token = 'demo_jwt_token_${role.name}';
-    await _secureStorage.write(key: 'jwt_token', value: _token);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_data', jsonEncode(_currentUser!.toJson()));
-
-    _isLoading = false;
-    notifyListeners();
+  /// Accès démo rapide : vraie connexion au backend avec les comptes de test du seed
+  Future<bool> demoLogin(UserRole role) async {
+    // Comptes de test créés par backend/prisma/seed.js
+    const comptes = {
+      UserRole.admin: ('admin@nafawifi.com', 'admin123'),
+      UserRole.proprietaire: ('proprio@nafawifi.com', 'proprio123'),
+      UserRole.agent: ('agent@nafawifi.com', 'agent123'),
+    };
+    final compte = comptes[role]!;
+    return login(compte.$1, compte.$2);
   }
 
   Future<void> tryAutoLogin() async {

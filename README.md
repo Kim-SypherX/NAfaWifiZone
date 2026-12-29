@@ -177,3 +177,4 @@ NafaWifiZone/
    - L'adresse IP du tunnel est affectée.
    - Le service API RouterOS (port 8728) est activé.
    - Un webhook de check-in est immédiatement envoyé au backend pour passer le site en statut **ACTIF**.
+# NAfaWifiZone

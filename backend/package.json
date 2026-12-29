@@ -31,7 +31,8 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "node-routeros": "^1.6.1",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "prisma": "^5.22.0"

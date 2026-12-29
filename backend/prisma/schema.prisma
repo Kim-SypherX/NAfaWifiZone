@@ -21,18 +21,20 @@ enum SiteStatut {
 
 enum TicketStatut {
   DISPONIBLE
+  RESERVE // bloque pendant qu'un client paie par Mobile Money
+  VENDU
   ACTIF
   EXPIRE
 }
 
 model User {
-  id        String   @id @default(cuid())
-  nom       String
-  email     String   @unique
-  password  String
-  role      Role     @default(AGENT)
-  siteId    String?
-  site      Site?    @relation("SiteUsers", fields: [siteId], references: [id], onDelete: SetNull)
+  id       String  @id @default(cuid())
+  nom      String
+  email    String  @unique
+  password String
+  role     Role    @default(AGENT)
+  siteId   String?
+  site     Site?   @relation("SiteUsers", fields: [siteId], references: [id], onDelete: SetNull)
 
   // Relations
   proprietaireSites Site[]   @relation("ProprietaireSites")
@@ -44,15 +46,15 @@ model User {
 }
 
 model Site {
-  id                    String      @id @default(cuid())
-  nom                   String
-  adresse               String?
-  subnetOctet           Int         @unique
-  mikrotikHost          String?
-  mikrotikUser          String?     @default("admin")
-  mikrotikPassword      String?     @default("")
-  mikrotikPort          Int         @default(8728)
-  statut                SiteStatut  @default(EN_ATTENTE)
+  id               String     @id @default(cuid())
+  nom              String
+  adresse          String?
+  subnetOctet      Int        @unique
+  mikrotikHost     String?
+  mikrotikUser     String?    @default("admin")
+  mikrotikPassword String?    @default("")
+  mikrotikPort     Int        @default(8728)
+  statut           SiteStatut @default(EN_ATTENTE)
 
   // WireGuard VPN Details
   wireguardPublicKey    String?
@@ -61,53 +63,106 @@ model Site {
   tunnelIp              String?
 
   // Onboarding security token
-  onboardingToken       String?     @unique
-  lastSeenAt            DateTime?
+  onboardingToken String?   @unique
+  lastSeenAt      DateTime?
+
+  // Materiel remonte par le check-in du routeur (auto-detection)
+  routerBoard     String? // ex: "hAP lite", "RB951Ui-2HnD"
+  routerosVersion String? // ex: "7.14.3"
+  uptime          String?
 
   // Relations
-  proprietaireId        String?
-  proprietaire          User?       @relation("ProprietaireSites", fields: [proprietaireId], references: [id], onDelete: SetNull)
-  users                 User[]      @relation("SiteUsers")
-  profils               Profil[]
-  tickets               Ticket[]
-  ventes                Vente[]
+  proprietaireId String?
+  proprietaire   User?           @relation("ProprietaireSites", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  users          User[]          @relation("SiteUsers")
+  profils        Profil[]
+  tickets        Ticket[]
+  ventes         Vente[]
+  radiusSessions RadiusSession[]
+  equipements    Equipement[]    @relation("SiteEquipements")
+  paiements      Paiement[]
+  liensDistants  Equipement[]    @relation("LienDistant")
 
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Antenne / point d'acces / lien radio rattache a un site
+model Equipement {
+  id              String   @id @default(cuid())
+  siteId          String
+  site            Site     @relation("SiteEquipements", fields: [siteId], references: [id], onDelete: Cascade)
+  modele          String // cle du catalogue (ex: "ubnt-nanostation-m2")
+  nom             String
+  role            String // AP_HOTSPOT | PTP_EMETTEUR | PTP_RECEPTEUR
+  mac             String?
+  ipGestion       String? // IP de gestion dans le LAN hotspot (bypass portail captif)
+  ssid            String?
+  canal           String?
+  lienSiteId      String? // site distant pour un lien point-a-point
+  lienSite        Site?    @relation("LienDistant", fields: [lienSiteId], references: [id], onDelete: SetNull)
+  lienCle         String? // cle WPA2 du lien point-a-point (partagee par les 2 extremites)
+  synchroRouteur  Boolean  @default(false) // ip-binding bypass pousse sur le MikroTik
+  // Configuration automatique (Ubiquiti airOS) : { AP | EMETTEUR | RECEPTEUR: { date, firmware, ip } }
+  autoConfig      Json?
+  adminLogin      String? // compte d'administration cree par la plateforme sur l'antenne
+  adminMotDePasse String? // partage par les deux antennes d'un lien
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([siteId, ipGestion])
+  @@index([siteId])
 }
 
 model Profil {
-  id        String   @id @default(cuid())
-  nom       String
-  duree     Int      // Durée en minutes (ex: 60 = 1h, 1440 = 24h)
-  debit     String   // Format MikroTik (ex: "2M/2M" ou "5M/10M")
-  prix      Float    // Prix en monnaie locale (ex: 100, 250, 500)
-  siteId    String
-  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
-  tickets   Ticket[]
+  id      String   @id @default(cuid())
+  nom     String
+  duree   Int // Durée en minutes (ex: 60 = 1h, 1440 = 24h)
+  debit   String // Format MikroTik (ex: "2M/2M" ou "5M/10M")
+  prix    Float // Prix en monnaie locale (ex: 100, 250, 500)
+  siteId  String
+  site    Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  tickets Ticket[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Ticket {
-  id           String       @id @default(cuid())
-  code         String       @unique
-  profilId     String
-  profil       Profil       @relation(fields: [profilId], references: [id])
-  siteId       String
-  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
-  statut       TicketStatut @default(DISPONIBLE)
-  modePaiement String?      @default("ESPECES") // ESPECES, WAVE, ORANGE_MONEY, etc.
-  agentId      String?
-  agent        User?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  id              String       @id @default(cuid())
+  code            String       @unique
+  profilId        String
+  profil          Profil       @relation(fields: [profilId], references: [id])
+  siteId          String
+  site            Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  statut          TicketStatut @default(DISPONIBLE)
+  modePaiement    String?      @default("ESPECES") // ESPECES, WAVE, ORANGE_MONEY, etc.
+  agentId         String?
+  agent           User?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  clientMac       String?
+  dateVente       DateTime?
+  dateUtilisation DateTime?
 
-  vente        Vente?
-  usedAt       DateTime?
-  expiresAt    DateTime?
+  vente          Vente?
+  usedAt         DateTime?
+  expiresAt      DateTime?
+  usedSiteId     String? // Station où le ticket a été activé pour la première fois (RADIUS)
+  radiusSessions RadiusSession[]
 
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  // Canal de vente : un ticket imprime (PHYSIQUE) ne doit JAMAIS etre vendu en ligne
+  canalVente   String     @default("EN_LIGNE") // EN_LIGNE | PHYSIQUE
+  estImprime   Boolean    @default(false)
+  typeTicket   String     @default("STANDARD") // STANDARD | FAMILLE | FIDELITE_CLIENT | BONUS_NAFAVISION
+  beneficiaire String?
+  lotId        String? // lot de generation (tracabilite, reimpression)
+  paiements    Paiement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([siteId, profilId, statut])
+  @@index([siteId, profilId, statut, estImprime])
+  @@index([lotId])
 }
 
 model Vente {
@@ -120,4 +175,92 @@ model Vente {
   agentId  String?
   agent    User?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
   date     DateTime @default(now())
+}
+
+// Session RADIUS (equivalent de radacct) : alimentee par l'accounting des MikroTik
+model RadiusSession {
+  id             String    @id @default(cuid())
+  sessionId      String // Acct-Session-Id fourni par le routeur
+  nasIp          String // IP tunnel du routeur (10.99.X.2)
+  code           String // User-Name = code du ticket
+  ticketId       String?
+  ticket         Ticket?   @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  siteId         String?
+  site           Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  clientMac      String?
+  framedIp       String?
+  startedAt      DateTime  @default(now())
+  lastUpdateAt   DateTime  @default(now())
+  stoppedAt      DateTime?
+  sessionTime    Int       @default(0)
+  inputOctets    BigInt    @default(0)
+  outputOctets   BigInt    @default(0)
+  terminateCause String?
+
+  @@unique([sessionId, nasIp])
+  @@index([code, stoppedAt])
+  @@index([siteId, startedAt])
+}
+
+enum PaiementStatut {
+  EN_ATTENTE // client en train de payer, ticket reserve
+  CONFIRME // paiement confirme (SiraPay ou SMS Orange Money) : ticket livre
+  EXPIRE // pas de paiement dans le delai, ticket remis en stock
+  ANNULE // client a abandonne sur la page de paiement, ticket remis en stock
+  A_REMBOURSER // paye mais plus aucun ticket disponible
+}
+
+// Paiement Mobile Money initie depuis le portail captif (SiraPay ou passerelle SMS)
+model Paiement {
+  id            String         @id @default(cuid())
+  jeton         String         @unique // secret de suivi cote client (donne acces au code)
+  reference     String // reference de commande (unique par application pour SiraPay)
+  siteId        String
+  site          Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  profilId      String
+  ticketId      String?
+  ticket        Ticket?        @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  montant       Float
+  frais         Float?
+  montantTotal  Float?
+  montantNet    Float?
+  operateur     String         @default("ORANGE_MONEY") // SIRAPAY | ORANGE_MONEY
+  reseau        String? // reseau Mobile Money retourne par SiraPay
+  mode          String? // "test" | "production"
+  telephone     String? // optionnel avec SiraPay (8 chiffres en mode SMS)
+  clientMac     String?
+  linkLoginOnly String?        @db.Text
+  urlRetour     String?        @db.Text
+  sirapayId     String?        @unique // identifiant SiraPay (pay_...)
+  lienPaiement  String?        @db.Text // URL de paiement SiraPay (https://pay.sirapay.cloud/p/...)
+  statut        PaiementStatut @default(EN_ATTENTE)
+  transactionId String?        @unique
+  smsId         String?        @unique
+  sms           SmsPaiement?   @relation(fields: [smsId], references: [id], onDelete: SetNull)
+  expiresAt     DateTime
+  confirmedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([reference])
+  @@index([statut, telephone, montant])
+  @@index([siteId, createdAt])
+}
+
+// SMS de confirmation recu sur le telephone marchand et transmis par la passerelle
+model SmsPaiement {
+  id            String    @id @default(cuid())
+  empreinte     String    @unique // anti-doublon (meme SMS transmis deux fois)
+  expediteur    String
+  contenu       String    @db.Text
+  montant       Float?
+  telephone     String?
+  transactionId String?   @unique
+  recuAt        DateTime
+  appareil      String?
+  statut        String    @default("RECU") // RECU | ASSOCIE | IGNORE
+  paiement      Paiement?
+  createdAt     DateTime  @default(now())
+
+  @@index([statut, montant])
 }

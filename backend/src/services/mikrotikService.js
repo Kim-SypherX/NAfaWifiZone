@@ -24,7 +24,7 @@ function createApiConnection({ host, port = 8728, user = 'admin', password = '',
  * @param {string} options.profile - Nom du profil Hotspot (ex: "nafa-default")
  * @param {number} options.limitUptimeMinutes - Limite de temps en minutes
  */
-async function addHotspotUser({ host, port, user, password, code, profile = 'nafa-default', limitUptimeMinutes }) {
+async function addHotspotUser({ host, port, user, password, code, profile = 'nafa-default', limitUptimeMinutes, comment, macAddress }) {
   if (!host) {
     console.warn('[MikrotikService] Aucun host configuré pour ce site. Action ignorée.');
     return { synced: false, reason: 'Aucune adresse IP configurée' };
@@ -36,15 +36,27 @@ async function addHotspotUser({ host, port, user, password, code, profile = 'naf
     await conn.connect();
 
     const uptimeStr = limitUptimeMinutes ? `${limitUptimeMinutes}m` : '0';
+    const existing = await conn.write('/ip/hotspot/user/print', [`?name=${code}`]);
 
-    // Commande /ip/hotspot/user/add
-    await conn.write('/ip/hotspot/user/add', [
-      `=name=${code}`,
-      `=password=${code}`,
-      `=profile=${profile}`,
-      `=limit-uptime=${uptimeStr}`,
-      `=comment=Nafa Ticket ${code}`,
-    ]);
+    if (existing && existing.length > 0) {
+      const id = existing[0]['.id'];
+      await conn.write('/ip/hotspot/user/set', [
+        `=.id=${id}`,
+        `=profile=${profile}`,
+        `=limit-uptime=${uptimeStr}`,
+        ...(comment ? [`=comment=${comment}`] : []),
+        ...(macAddress ? [`=mac-address=${macAddress}`] : []),
+      ]);
+    } else {
+      await conn.write('/ip/hotspot/user/add', [
+        `=name=${code}`,
+        `=password=${code}`,
+        `=profile=${profile}`,
+        `=limit-uptime=${uptimeStr}`,
+        `=comment=${comment || `Nafa Ticket ${code}`}`,
+        ...(macAddress ? [`=mac-address=${macAddress}`] : []),
+      ]);
+    }
 
     await conn.close();
     return { synced: true };
@@ -113,8 +125,34 @@ async function pingRouter({ host, port, user, password }) {
   }
 }
 
+/**
+ * Exempte un equipement (antenne / point d'acces) du portail captif :
+ * ip-binding "bypassed" par adresse IP et, si connue, par adresse MAC.
+ */
+async function addIpBindingBypass({ host, port, user, password, address, mac, comment = 'Nafa equipement' }) {
+  if (!host) return { synced: false, reason: 'Aucune adresse IP configurée' };
+  const conn = createApiConnection({ host, port, user, password });
+  try {
+    await conn.connect();
+    const existing = await conn.write('/ip/hotspot/ip-binding/print');
+    const has = (key, value) => existing.some((b) => b[key] === value);
+    if (address && !has('address', address)) {
+      await conn.write('/ip/hotspot/ip-binding/add', [`=address=${address}`, '=type=bypassed', `=comment=${comment}`]);
+    }
+    if (mac && !has('mac-address', mac)) {
+      await conn.write('/ip/hotspot/ip-binding/add', [`=mac-address=${mac}`, '=type=bypassed', `=comment=${comment}`]);
+    }
+    await conn.close();
+    return { synced: true };
+  } catch (error) {
+    try { await conn.close(); } catch (_) {}
+    return { synced: false, error: error.message };
+  }
+}
+
 module.exports = {
   addHotspotUser,
+  addIpBindingBypass,
   removeHotspotUser,
   pingRouter,
 };

@@ -49,4 +49,12 @@ class ProfilModel {
     final months = duree ~/ 43200;
     return months == 1 ? '1 Mois (30 Jours)' : '$months Mois';
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfilModel && runtimeType == other.runtimeType && id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
 }

@@ -5,6 +5,8 @@ const authMiddleware = require('../middlewares/auth');
 const roleGuard = require('../middlewares/roleGuard');
 const { generateKeyPair, allocateSubnetOctet, calculateTunnelIps } = require('../services/wireguardService');
 const { pingRouter } = require('../services/mikrotikService');
+const { generateOnboardingScript } = require('../services/onboardingService');
+const stockService = require('../services/stockService');
 
 const router = express.Router();
 
@@ -86,7 +88,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
  */
 router.post('/inscription', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
   try {
-    const { nom, adresse, profils = [] } = req.body;
+    const { nom, adresse, profils = [], customLanIp } = req.body;
 
     if (!nom || nom.trim() === '') {
       return res.status(400).json({ success: false, message: 'Le nom du site est obligatoire.' });
@@ -146,7 +148,10 @@ router.post('/inscription', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN'])
     return res.status(201).json({
       success: true,
       message: 'Site inscrit avec succès en attente de configuration Mikrotik.',
-      site,
+      site: {
+        ...site,
+        customLanIp: customLanIp ? customLanIp.trim() : null,
+      },
     });
   } catch (error) {
     console.error('Erreur inscription site:', error);
@@ -210,6 +215,99 @@ router.post('/:id/test-connexion', authMiddleware, async (req, res) => {
     return res.json({ success: true, ...result });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Erreur lors du test de connexion.' });
+  }
+});
+
+/**
+ * GET /sites/:id/script-onboarding
+ * Téléchargement ou affichage du script .rsc pour un site
+ */
+router.get('/:id/script-onboarding', authMiddleware, async (req, res) => {
+  try {
+    const site = await prisma.site.findUnique({
+      where: { id: req.params.id },
+      include: { profils: true },
+    });
+
+    if (!site) {
+      return res.status(404).json({ success: false, message: 'Site introuvable.' });
+    }
+
+    if (req.user.role === 'PROPRIETAIRE' && site.proprietaireId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Non autorisé à télécharger ce script.' });
+    }
+
+    const appUrl = `${req.protocol}://${req.get('host')}`;
+    const customLanIp = req.query.customLanIp || req.body?.customLanIp;
+    const rscContent = generateOnboardingScript({ ...site, ...(customLanIp ? { customLanIp } : {}) }, appUrl);
+
+    if (req.query.download === 'true') {
+      const sanitizedName = site.nom.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      res.setHeader('Content-Disposition', `attachment; filename="nafa_onboarding_${sanitizedName}.rsc"`);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      return res.send(rscContent);
+    }
+
+    return res.json({
+      success: true,
+      siteId: site.id,
+      siteNom: site.nom,
+      script: rscContent,
+      tunnelIp: site.tunnelIp,
+      onboardingToken: site.onboardingToken,
+    });
+  } catch (error) {
+    console.error('Erreur génération script .rsc:', error);
+    return res.status(500).json({ success: false, message: 'Erreur lors de la génération du script.' });
+  }
+});
+
+/**
+ * GET /sites/:id/profils-disponibles
+ * ROUTE PUBLIQUE - Portail captif client WiFi
+ * Retourne les informations du site et les profils tarifaires avec leur stock de tickets disponible
+ */
+router.get('/:id/profils-disponibles', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await stockService.getSiteAvailableProfiles(id);
+    return res.json(result);
+  } catch (error) {
+    console.error('Erreur profils disponibles:', error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || 'Erreur lors de la récupération des forfaits disponibles.',
+    });
+  }
+});
+
+/**
+ * GET /sites/:id/stock
+ * ROUTE PROTÉGÉE - Suivi de stock pour le Propriétaire ou l'Admin
+ * Retourne l'état détaillé du stock par profil avec détection de stock bas (< 10)
+ */
+router.get('/:id/stock', authMiddleware, roleGuard(['PROPRIETAIRE', 'ADMIN']), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (req.user.role === 'PROPRIETAIRE') {
+      const site = await prisma.site.findFirst({
+        where: { id, proprietaireId: req.user.id },
+      });
+      // Si la DB est connectée et que le site n'appartient pas au propriétaire
+      if (!site && !id.startsWith('site-proprio')) {
+        return res.status(403).json({ success: false, message: 'Accès non autorisé à ce site.' });
+      }
+    }
+
+    const result = await stockService.getSiteStockBreakdown(id);
+    return res.json(result);
+  } catch (error) {
+    console.error('Erreur état stock site:', error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || 'Erreur lors de la récupération du stock.',
+    });
   }
 });
 

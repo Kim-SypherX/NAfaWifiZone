@@ -7,17 +7,19 @@ import '../utils/formatters.dart';
 class TicketCard extends StatelessWidget {
   final TicketModel ticket;
   final VoidCallback? onPrint;
+  final bool compact;
 
   const TicketCard({
     super.key,
     required this.ticket,
     this.onPrint,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
+      margin: EdgeInsets.symmetric(vertical: compact ? 0 : 8),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
@@ -34,42 +36,49 @@ class TicketCard extends StatelessWidget {
         children: [
           // Partie haute du coupon
           Padding(
-            padding: const EdgeInsets.all(18.0),
+            padding: EdgeInsets.all(compact ? 12.0 : 18.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.wifi, size: 16, color: AppColors.primary),
                           ),
-                          child: const Icon(Icons.wifi, size: 16, color: AppColors.primary),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          ticket.siteNom ?? 'Station WiFi Zone',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            color: AppColors.textPrimary,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              ticket.siteNom ?? 'Station WiFi Zone',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     _buildStatusBadge(ticket.statut),
                   ],
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: compact ? 10 : 16),
 
                 // Cadre du code de connexion
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 8 : 14),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceElevated,
                     borderRadius: BorderRadius.circular(14),
@@ -90,12 +99,12 @@ class TicketCard extends StatelessWidget {
                               color: AppColors.textMuted,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             ticket.code,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'monospace',
-                              fontSize: 26,
+                              fontSize: compact ? 22 : 26,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 3,
                               color: AppColors.secondary,
@@ -120,33 +129,44 @@ class TicketCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                SizedBox(height: compact ? 8 : 14),
 
                 // Formule & Prix
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     if (ticket.profil != null) ...[
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            ticket.profil!.nom,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textPrimary),
-                          ),
-                          Text(
-                            'Débit garanti : ${ticket.profil!.debit} • ${ticket.profil!.formattedDuree}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ticket.profil!.nom,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textPrimary),
+                            ),
+                            Text(
+                              'Débit garanti : ${ticket.profil!.debit} • ${ticket.profil!.formattedDuree}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
                       ),
-                      Text(
-                        Formatters.currency(ticket.profil!.prix),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.success,
-                          letterSpacing: -0.5,
+                      const SizedBox(width: 8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          Formatters.currency(ticket.profil!.prix),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.success,
+                            letterSpacing: -0.5,
+                          ),
                         ),
                       ),
                     ],
@@ -161,7 +181,7 @@ class TicketCard extends StatelessWidget {
             children: [
               Container(
                 width: 12,
-                height: 24,
+                height: compact ? 16 : 24,
                 decoration: const BoxDecoration(
                   color: AppColors.background,
                   borderRadius: BorderRadius.only(
@@ -180,7 +200,7 @@ class TicketCard extends StatelessWidget {
               ),
               Container(
                 width: 12,
-                height: 24,
+                height: compact ? 16 : 24,
                 decoration: const BoxDecoration(
                   color: AppColors.background,
                   borderRadius: BorderRadius.only(
@@ -192,46 +212,125 @@ class TicketCard extends StatelessWidget {
             ],
           ),
 
-          // Partie basse du coupon (impression & métadonnées)
+          // Partie basse du coupon (métadonnées d'encaissement)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 14.0 : 18.0, vertical: compact ? 8.0 : 12.0),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      ticket.modePaiement == 'WAVE'
-                          ? Icons.waves
-                          : ticket.modePaiement == 'ORANGE_MONEY'
-                              ? Icons.phone_android
-                              : Icons.payments_outlined,
-                      size: 16,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${ticket.modePaiement} • ${Formatters.date(ticket.createdAt)}',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                    ),
-                  ],
-                ),
-                if (onPrint != null)
-                  ElevatedButton.icon(
-                    onPressed: onPrint,
-                    icon: const Icon(Icons.print, size: 16),
-                    label: const Text('Imprimer'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.surfaceElevated,
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.border),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
+                if (ticket.modePaiement == 'WAVE')
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), color: Colors.white),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.asset('assets/images/wave.png', fit: BoxFit.contain),
+                  )
+                else if (ticket.modePaiement == 'ORANGE_MONEY')
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), color: Colors.white),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.asset('assets/images/orange_money.jpg', fit: BoxFit.contain),
+                  )
+                else if (ticket.modePaiement == 'MOOV_MONEY')
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), color: Colors.white),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.asset('assets/images/moov_money.jpg', fit: BoxFit.contain),
+                  )
+                else if (ticket.modePaiement == 'SIRAPAY')
+                  const Icon(
+                    Icons.verified_user_rounded,
+                    size: 15,
+                    color: AppColors.primary,
+                  )
+                else
+                  const Icon(
+                    Icons.payments_outlined,
+                    size: 15,
+                    color: AppColors.textMuted,
                   ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${ticket.modePaiement} • ${Formatters.date(ticket.createdAt)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
+                ),
               ],
             ),
           ),
+
+          // Bouton d'action d'impression dédié pleine largeur
+          if (onPrint != null) ...[
+            const Divider(height: 1, thickness: 1, color: AppColors.border),
+            if (ticket.isCommissionVente)
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.symmetric(vertical: compact ? 10 : 13),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.05),
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(17),
+                    bottomRight: Radius.circular(17),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.print_disabled_rounded, size: compact ? 16 : 18, color: AppColors.textMuted),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Impression refusée (Commission vente)',
+                      style: TextStyle(
+                        fontSize: compact ? 11 : 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              InkWell(
+                onTap: onPrint,
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(17),
+                  bottomRight: Radius.circular(17),
+                ),
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(vertical: compact ? 10 : 13),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: const BorderRadius.only(
+                      bottomLeft: Radius.circular(17),
+                      bottomRight: Radius.circular(17),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.print_outlined, size: compact ? 16 : 18, color: AppColors.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Imprimer le Ticket (80mm)',
+                        style: TextStyle(
+                          fontSize: compact ? 12 : 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -245,6 +344,14 @@ class TicketCard extends StatelessWidget {
       case TicketStatus.disponible:
         color = AppColors.success;
         text = 'Disponible';
+        break;
+      case TicketStatus.reserve:
+        color = AppColors.textMuted;
+        text = 'Réservé';
+        break;
+      case TicketStatus.vendu:
+        color = AppColors.warning;
+        text = 'Vendu';
         break;
       case TicketStatus.actif:
         color = AppColors.secondary;

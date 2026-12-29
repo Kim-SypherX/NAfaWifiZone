@@ -1,0 +1,41 @@
+#
+#  Module rlm_rest : FreeRADIUS interroge le backend Nafa pour decider.
+#  Les marqueurs __XXX__ sont remplaces par radius/install.sh.
+#
+#  Le jeton est envoye dans le corps de la requete (jamais dans l'URL) afin
+#  de ne pas apparaitre dans les journaux d'acces HTTP.
+#
+rest nafa_rest {
+	connect_uri = "__BACKEND_URL__/radius"
+	connect_timeout = 3.0
+	timeout = 4.0
+
+	#  Section authorize : un ticket est-il valable sur ce routeur ?
+	#  Le backend repond en JSON : control:Cleartext-Password, reply:Session-Timeout,
+	#  reply:Mikrotik-Rate-Limit... ou control:Auth-Type := Reject + reply:Reply-Message.
+	authorize {
+		uri = "${..connect_uri}/authorize"
+		method = 'post'
+		body = 'post'
+		data = 'token=__RADIUS_API_TOKEN__&username=%{urlquote:%{User-Name}}&src_ip=%{Packet-Src-IP-Address}&nas_ip=%{NAS-IP-Address}&mac=%{urlquote:%{Calling-Station-Id}}'
+	}
+
+	#  Section accounting : Start / Interim-Update / Stop envoyes par les routeurs
+	accounting {
+		uri = "${..connect_uri}/accounting"
+		method = 'post'
+		body = 'post'
+		data = 'token=__RADIUS_API_TOKEN__&status=%{Acct-Status-Type}&username=%{urlquote:%{User-Name}}&session_id=%{urlquote:%{Acct-Session-Id}}&src_ip=%{Packet-Src-IP-Address}&nas_ip=%{NAS-IP-Address}&mac=%{urlquote:%{Calling-Station-Id}}&framed_ip=%{Framed-IP-Address}&session_time=%{Acct-Session-Time}&in_octets=%{Acct-Input-Octets}&in_giga=%{Acct-Input-Gigawords}&out_octets=%{Acct-Output-Octets}&out_giga=%{Acct-Output-Gigawords}&terminate_cause=%{urlquote:%{Acct-Terminate-Cause}}'
+	}
+
+	pool {
+		start = 0
+		min = 0
+		max = 16
+		spare = 1
+		uses = 0
+		retry_delay = 30
+		lifetime = 0
+		idle_timeout = 60
+	}
+}

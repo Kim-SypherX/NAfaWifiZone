@@ -1,3 +1,4 @@
+import '../../core/api/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/api/endpoints.dart';
@@ -10,6 +11,7 @@ import '../../shared/widgets/ticket_card.dart';
 import '../../shared/widgets/responsive_app_shell.dart';
 import 'historique_ventes_screen.dart';
 import 'impression_ticket_widget.dart';
+import '../../routes/app_router.dart';
 
 class GenerationTicketScreen extends StatefulWidget {
   const GenerationTicketScreen({super.key});
@@ -48,20 +50,9 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
             if (_profils.isNotEmpty) _selectedProfil = _profils.first;
           });
         }
-      } catch (_) {}
-    }
-
-    if (_profils.isEmpty) {
-      setState(() {
-        _profils = [
-          ProfilModel(id: 'p-1', nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100, siteId: 'site-demo'),
-          ProfilModel(id: 'p-2', nom: 'Pass 3 Heures', duree: 180, debit: '3M/3M', prix: 250, siteId: 'site-demo'),
-          ProfilModel(id: 'p-3', nom: 'Pass 24 Heures', duree: 1440, debit: '5M/5M', prix: 500, siteId: 'site-demo'),
-          ProfilModel(id: 'p-4', nom: 'Pass 7 Jours', duree: 10080, debit: '10M/10M', prix: 2500, siteId: 'site-demo'),
-          ProfilModel(id: 'p-5', nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000, siteId: 'site-demo'),
-        ];
-        _selectedProfil = _profils.first;
-      });
+      } catch (e) {
+        _erreur(e);
+      }
     }
 
     setState(() => _isLoading = false);
@@ -83,7 +74,11 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
       );
 
       if (response.statusCode == 201 && response.data['success'] == true) {
-        final ticket = TicketModel.fromJson(response.data['ticket']);
+        final brut = Map<String, dynamic>.from(response.data['ticket'] as Map);
+        // L'API renvoie { ticket: { ticket, qrCode } }
+        final ticket = TicketModel.fromJson(
+          brut['ticket'] is Map ? Map<String, dynamic>.from(brut['ticket'] as Map) : brut,
+        );
         setState(() {
           _lastGeneratedTicket = ticket;
         });
@@ -91,31 +86,19 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
           _showTicketDialog(ticket);
         }
       }
-    } catch (_) {
-      final randomCode = (100000 + (DateTime.now().millisecondsSinceEpoch % 900000)).toString();
-      final mockTicket = TicketModel(
-        id: 'mock-${DateTime.now().millisecondsSinceEpoch}',
-        code: randomCode,
-        profilId: _selectedProfil!.id,
-        profil: _selectedProfil,
-        siteId: auth.currentUser?.siteId ?? 'site-demo',
-        siteNom: auth.currentUser?.siteNom ?? 'WiFi Zone Dakar Plateau',
-        statut: TicketStatus.disponible,
-        modePaiement: _modePaiement,
-        agentNom: auth.currentUser?.nom ?? 'Agent Guichet',
-        createdAt: DateTime.now(),
-      );
-
-      setState(() {
-        _lastGeneratedTicket = mockTicket;
-      });
-
-      if (mounted) {
-        _showTicketDialog(mockTicket);
-      }
+    } catch (e) {
+      // Jamais de code inventé : un ticket absent de la base serait refusé par le routeur
+      _erreur(e);
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
+  }
+
+  void _erreur(Object e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(backgroundColor: AppColors.danger, content: Text(ApiClient.messageErreur(e))),
+    );
   }
 
   void _showTicketDialog(TicketModel ticket) {
@@ -123,34 +106,73 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Row(
           children: [
             Icon(Icons.check_circle, color: AppColors.success, size: 22),
             SizedBox(width: 8),
-            Text('Ticket Créé & Validé !', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Expanded(
+              child: Text(
+                'Ticket Créé & Validé !',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
         ),
         content: SizedBox(
-          width: 380,
+          width: 360,
           child: TicketCard(
             ticket: ticket,
-            onPrint: () => ImpressionTicketWidget.printTicket(context, ticket),
+            compact: true,
           ),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Fermer', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton.icon(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              ImpressionTicketWidget.printTicket(context, ticket);
-            },
-            icon: const Icon(Icons.print, size: 16),
-            label: const Text('Imprimer Reçu (80mm)'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+                  child: const Text('Fermer', style: TextStyle(color: AppColors.textSecondary)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ticket.isCommissionVente
+                    ? OutlinedButton.icon(
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text('Impression refusée : Ce ticket est sous le modèle Commission sur vente.'),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.print_disabled, size: 16, color: AppColors.error),
+                        label: const Text('Impression Refusée', style: TextStyle(color: AppColors.error), overflow: TextOverflow.ellipsis),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.error),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      )
+                    : ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          ImpressionTicketWidget.printTicket(context, ticket);
+                        },
+                        icon: const Icon(Icons.print, size: 16),
+                        label: const Text('Imprimer Reçu (80mm)', overflow: TextOverflow.ellipsis),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+              ),
+            ],
           ),
         ],
       ),
@@ -162,18 +184,23 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
     final authService = context.watch<AuthService>();
 
     return ResponsiveAppShell(
-      title: 'Guichet Vente WiFi Zone',
+      title: 'Caisse',
       subtitle: '${authService.currentUser?.nom ?? "Agent"} • ${authService.currentUser?.siteNom ?? "Station Active"}',
-      roleLabel: 'AGENT GUICHET',
+      roleLabel: 'Agent de caisse',
       roleColor: AppColors.secondary,
       userName: authService.currentUser?.nom ?? 'Agent Guichet',
       currentIndex: _currentIndex,
       onIndexChanged: (index) => setState(() => _currentIndex = index),
-      onLogout: () => authService.logout(),
+      onLogout: () async {
+        await authService.logout();
+        if (context.mounted) {
+          Navigator.of(context).pushNamedAndRemoveUntil(AppRouter.login, (route) => false);
+        }
+      },
       onRefresh: _loadProfils,
       items: const [
-        NavShellItem(icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale, label: 'Caisse & Vente'),
-        NavShellItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Historique des Ventes'),
+        NavShellItem(icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale, label: 'Caisse', shortLabel: 'Caisse'),
+        NavShellItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Historique des ventes', shortLabel: 'Historique'),
       ],
       body: _buildBody(context, authService),
     );
@@ -188,8 +215,9 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
+    final mobile = MediaQuery.sizeOf(context).width < 700;
+    final contenu = SingleChildScrollView(
+      padding: EdgeInsets.all(mobile ? 16.0 : 24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -206,7 +234,7 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.15),
+                                color: AppColors.primarySoft,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(Icons.storefront, color: AppColors.primary, size: 24),
@@ -222,7 +250,7 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   const Text(
-                                    'Liaison MikroTik connectée • Émission instantanée de tickets',
+                                    'Choisissez la formule, encaissez, remettez le code au client',
                                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                                   ),
                                 ],
@@ -261,7 +289,7 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
                               duration: const Duration(milliseconds: 180),
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : AppColors.surface,
+                                color: isSelected ? AppColors.primarySoft : AppColors.surface,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isSelected ? AppColors.primary : AppColors.border,
@@ -327,36 +355,18 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
 
                       Row(
                         children: [
-                          _buildPaymentTile('Espèces', 'ESPECES', Icons.payments_outlined, AppColors.cashGreen),
-                          const SizedBox(width: 12),
-                          _buildPaymentTile('Wave', 'WAVE', Icons.waves, AppColors.waveBlue),
-                          const SizedBox(width: 12),
-                          _buildPaymentTile('Orange Money', 'ORANGE_MONEY', Icons.phone_android, AppColors.orangeMoney),
+                          _buildPaymentTile('Espèces', 'ESPECES', icon: Icons.payments_outlined, color: AppColors.cashGreen),
+                          const SizedBox(width: 8),
+                          _buildPaymentTile('Wave', 'WAVE', imageAsset: 'assets/images/wave.png', color: AppColors.waveBlue),
+                          const SizedBox(width: 8),
+                          _buildPaymentTile('Orange', 'ORANGE_MONEY', imageAsset: 'assets/images/orange_money.jpg', color: AppColors.orangeMoney),
+                          const SizedBox(width: 8),
+                          _buildPaymentTile('Moov', 'MOOV_MONEY', imageAsset: 'assets/images/moov_money.jpg', color: AppColors.primaryDark),
                         ],
                       ),
                       const SizedBox(height: 32),
 
-                      // Bouton d'encaissement majeur
-                      SizedBox(
-                        width: double.infinity,
-                        height: 56,
-                        child: ElevatedButton.icon(
-                          onPressed: _isGenerating ? null : _genererTicket,
-                          icon: _isGenerating
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Icon(Icons.confirmation_number_outlined),
-                          label: Text(
-                            _isGenerating
-                                ? 'Création de l\'accès sur le routeur...'
-                                : 'Générer & Encaisser (${Formatters.currency(_selectedProfil?.prix ?? 0)})',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
-                        ),
-                      ),
+                      if (!mobile) _boutonEncaisser(),
 
                       if (_lastGeneratedTicket != null) ...[
                         const SizedBox(height: 32),
@@ -373,16 +383,51 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
                     ],
                   ),
                 );
+    if (!mobile) return contenu;
+    // Sur téléphone, le bouton d'encaissement reste toujours visible en bas de l'écran
+    return Column(
+      children: [
+        Expanded(child: contenu),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: _boutonEncaisser(),
+        ),
+      ],
+    );
   }
 
-  Widget _buildPaymentTile(String label, String value, IconData icon, Color color) {
+  Widget _boutonEncaisser() {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: ElevatedButton.icon(
+        onPressed: _isGenerating || _selectedProfil == null ? null : _genererTicket,
+        icon: _isGenerating
+            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : const Icon(Icons.confirmation_number_outlined),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            _isGenerating ? 'Création du ticket…' : 'Encaisser ${Formatters.currency(_selectedProfil?.prix ?? 0)}',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaymentTile(String label, String value, {IconData? icon, String? imageAsset, required Color color}) {
     final isSelected = _modePaiement == value;
     return Expanded(
       child: InkWell(
         onTap: () => setState(() => _modePaiement = value),
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           decoration: BoxDecoration(
             color: isSelected ? color.withValues(alpha: 0.15) : AppColors.surface,
             borderRadius: BorderRadius.circular(14),
@@ -392,15 +437,42 @@ class _GenerationTicketScreenState extends State<GenerationTicketScreen> {
             ),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 22, color: isSelected ? color : AppColors.textSecondary),
+              if (imageAsset != null)
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset(
+                    imageAsset,
+                    fit: BoxFit.contain,
+                    errorBuilder: (ctx, err, stack) => Icon(icon ?? Icons.payments_outlined, size: 20, color: isSelected ? color : AppColors.textSecondary),
+                  ),
+                )
+              else
+                Icon(icon ?? Icons.payments_outlined, size: 22, color: isSelected ? color : AppColors.textSecondary),
               const SizedBox(height: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected ? color : AppColors.textPrimary,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? color : AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],

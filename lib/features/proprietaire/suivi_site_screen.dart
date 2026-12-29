@@ -1,4 +1,6 @@
+import '../../core/api/api_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/api/endpoints.dart';
 import '../../core/auth/auth_service.dart';
@@ -6,13 +8,17 @@ import '../../core/models/site_model.dart';
 import '../../core/models/profil_model.dart';
 import '../../core/models/ticket_model.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/nafa_ui.dart';
 import '../../shared/utils/formatters.dart';
 import '../../shared/widgets/ticket_card.dart';
 import '../../shared/widgets/responsive_app_shell.dart';
 import '../agent/impression_ticket_widget.dart';
 import 'inscription_site_screen.dart';
 import 'telechargement_script_screen.dart';
+import 'gestion_tickets_tab.dart';
+import 'reseau_antennes_tab.dart';
 import '../../shared/widgets/profil_form_widget.dart';
+import '../../routes/app_router.dart';
 
 class SuiviSiteScreen extends StatefulWidget {
   const SuiviSiteScreen({super.key});
@@ -38,10 +44,20 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
   Map<String, dynamic>? _siteStats;
   bool _isLoadingStats = false;
 
+  String _siteFilter = 'ALL';
+  String _siteSearch = '';
+  final _siteSearchCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     _fetchMesSites();
+  }
+
+  @override
+  void dispose() {
+    _siteSearchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchMesSites() async {
@@ -52,7 +68,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
       final response = await auth.apiClient.get(Endpoints.sites);
       if (response.statusCode == 200 && response.data['success'] == true) {
         final List list = response.data['sites'] ?? [];
-        final parsed = list.map((item) => SiteModel.fromJson(item)).toList();
+        final parsed = list.map((item) => SiteModel.fromJson(Map<String, dynamic>.from(item as Map))).toList();
         setState(() {
           _mesSites = parsed;
           if (_mesSites.isNotEmpty) {
@@ -66,46 +82,9 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
           }
         });
       }
-    } catch (_) {
-      final defaultProfils = [
-        ProfilModel(id: 'p-1', nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100, siteId: 'site-proprio-1'),
-        ProfilModel(id: 'p-2', nom: 'Pass 3 Heures', duree: 180, debit: '3M/3M', prix: 250, siteId: 'site-proprio-1'),
-        ProfilModel(id: 'p-3', nom: 'Pass 24 Heures', duree: 1440, debit: '5M/5M', prix: 500, siteId: 'site-proprio-1'),
-        ProfilModel(id: 'p-4', nom: 'Pass 7 Jours', duree: 10080, debit: '10M/10M', prix: 2500, siteId: 'site-proprio-1'),
-        ProfilModel(id: 'p-5', nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000, siteId: 'site-proprio-1'),
-      ];
-
-      final sampleSites = [
-        SiteModel(
-          id: 'site-proprio-1',
-          nom: 'WiFi Zone Dakar Plateau',
-          adresse: 'Avenue Pompidou, Dakar',
-          subnetOctet: 10,
-          statut: SiteStatus.actif,
-          tunnelIp: '10.99.10.2/30',
-          ticketsCount: 85,
-          ventesCount: 85,
-          profils: defaultProfils,
-          lastSeenAt: DateTime.now().subtract(const Duration(minutes: 3)),
-        ),
-        SiteModel(
-          id: 'site-proprio-2',
-          nom: 'WiFi Zone Marché Kermel',
-          adresse: 'Kermel, Dakar',
-          subnetOctet: 16,
-          statut: SiteStatus.enAttente,
-          tunnelIp: '10.99.16.2/30',
-          ticketsCount: 0,
-          ventesCount: 0,
-          profils: defaultProfils,
-        ),
-      ];
-
-      setState(() {
-        _mesSites = sampleSites;
-        _selectedSiteForSale = sampleSites.first;
-        _selectedProfilForSale = defaultProfils.first;
-      });
+    } catch (e) {
+      if (mounted) setState(() => _mesSites = []);
+      _erreur(e);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -127,47 +106,12 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
       if (response.statusCode == 200 && response.data['success'] == true) {
         final List list = response.data['tickets'] ?? [];
         setState(() {
-          _mesVentes = list.map((item) => TicketModel.fromJson(item)).toList();
+          _mesVentes = list.map((item) => TicketModel.fromJson(Map<String, dynamic>.from(item as Map))).toList();
         });
       }
-    } catch (_) {
-      setState(() {
-        _mesVentes = [
-          TicketModel(
-            id: 't-1',
-            code: '7K39B2',
-            profilId: 'p-1',
-            profil: ProfilModel(id: 'p-1', nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100, siteId: 'site-proprio-1'),
-            siteId: 'site-proprio-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.actif,
-            modePaiement: 'ESPECES',
-            createdAt: DateTime.now().subtract(const Duration(minutes: 8)),
-          ),
-          TicketModel(
-            id: 't-2',
-            code: '9M44X8',
-            profilId: 'p-3',
-            profil: ProfilModel(id: 'p-3', nom: 'Pass 24 Heures', duree: 1440, debit: '5M/5M', prix: 500, siteId: 'site-proprio-1'),
-            siteId: 'site-proprio-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.disponible,
-            modePaiement: 'WAVE',
-            createdAt: DateTime.now().subtract(const Duration(minutes: 25)),
-          ),
-          TicketModel(
-            id: 't-3',
-            code: '2L81C5',
-            profilId: 'p-2',
-            profil: ProfilModel(id: 'p-2', nom: 'Pass 3 Heures', duree: 180, debit: '3M/3M', prix: 250, siteId: 'site-proprio-1'),
-            siteId: 'site-proprio-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.expire,
-            modePaiement: 'ORANGE_MONEY',
-            createdAt: DateTime.now().subtract(const Duration(hours: 3)),
-          ),
-        ];
-      });
+    } catch (e) {
+      if (mounted) setState(() => _mesVentes = []);
+      _erreur(e);
     } finally {
       if (mounted) setState(() => _isLoadingVentes = false);
     }
@@ -185,23 +129,10 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
           _siteStats = response.data['stats'];
         });
       }
-    } catch (_) {
-      setState(() {
-        _siteStats = {
-          'siteNom': _selectedSiteForSale?.nom ?? 'Mon Site WiFi',
-          'chiffreAffairesTotal': 42500,
-          'chiffreAffairesAujourdhui': 12500,
-          'totalTickets': 85,
-          'ventesCountAujourdhui': 22,
-          'repartitionProfils': [
-            {'nom': 'Pass 1 Heure', 'count': 45, 'chiffreAffaires': 4500},
-            {'nom': 'Pass 3 Heures', 'count': 25, 'chiffreAffaires': 6250},
-            {'nom': 'Pass 24 Heures', 'count': 12, 'chiffreAffaires': 6000},
-            {'nom': 'Pass 7 Jours', 'count': 3, 'chiffreAffaires': 7500},
-            {'nom': 'Pass 1 Mois', 'count': 4, 'chiffreAffaires': 40000},
-          ],
-        };
-      });
+    } catch (e) {
+      // Pas de chiffres inventés : les statistiques restent vides
+      if (mounted) setState(() => _siteStats = null);
+      _erreur(e);
     } finally {
       if (mounted) setState(() => _isLoadingStats = false);
     }
@@ -223,7 +154,11 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
       );
 
       if (response.statusCode == 201 && response.data['success'] == true) {
-        final ticket = TicketModel.fromJson(response.data['ticket']);
+        final brut = Map<String, dynamic>.from(response.data['ticket'] as Map);
+        // L'API renvoie { ticket: { ticket, qrCode } }
+        final ticket = TicketModel.fromJson(
+          brut['ticket'] is Map ? Map<String, dynamic>.from(brut['ticket'] as Map) : brut,
+        );
         setState(() {
           _lastGeneratedTicket = ticket;
         });
@@ -231,31 +166,18 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
           _showTicketDialog(ticket);
         }
       }
-    } catch (_) {
-      final randomCode = (100000 + (DateTime.now().millisecondsSinceEpoch % 900000)).toString();
-      final mockTicket = TicketModel(
-        id: 'mock-proprio-${DateTime.now().millisecondsSinceEpoch}',
-        code: randomCode,
-        profilId: _selectedProfilForSale!.id,
-        profil: _selectedProfilForSale,
-        siteId: _selectedSiteForSale!.id,
-        siteNom: _selectedSiteForSale!.nom,
-        statut: TicketStatus.disponible,
-        modePaiement: _modePaiement,
-        agentNom: auth.currentUser?.nom ?? 'Propriétaire',
-        createdAt: DateTime.now(),
-      );
-
-      setState(() {
-        _lastGeneratedTicket = mockTicket;
-      });
-
-      if (mounted) {
-        _showTicketDialog(mockTicket);
-      }
+    } catch (e) {
+      _erreur(e);
     } finally {
       if (mounted) setState(() => _isGeneratingTicket = false);
     }
+  }
+
+  void _erreur(Object e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(backgroundColor: AppColors.danger, content: Text(ApiClient.messageErreur(e))),
+    );
   }
 
   void _showTicketDialog(TicketModel ticket) {
@@ -263,34 +185,75 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Row(
           children: [
             Icon(Icons.check_circle, color: AppColors.success, size: 22),
             SizedBox(width: 10),
-            Text('Ticket Créé avec Succès', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Expanded(
+              child: Text(
+                'Ticket Créé avec Succès',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+            ),
           ],
         ),
         content: SizedBox(
-          width: 380,
+          width: 360,
           child: TicketCard(
             ticket: ticket,
-            onPrint: () => ImpressionTicketWidget.printTicket(context, ticket),
+            compact: true,
           ),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Fermer', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton.icon(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              ImpressionTicketWidget.printTicket(context, ticket);
-            },
-            icon: const Icon(Icons.print, size: 16),
-            label: const Text('Imprimer Ticket (80mm)'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text('Fermer', style: TextStyle(color: AppColors.textSecondary)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ticket.isCommissionVente
+                    ? OutlinedButton.icon(
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text('Impression refusée : Ce ticket est sous le modèle Commission sur vente.'),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.print_disabled, size: 16, color: AppColors.error),
+                        label: const Text('Impression Refusée', style: TextStyle(color: AppColors.error), overflow: TextOverflow.ellipsis),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.error),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      )
+                    : ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          ImpressionTicketWidget.printTicket(context, ticket);
+                        },
+                        icon: const Icon(Icons.print, size: 16),
+                        label: const Text('Imprimer Ticket', overflow: TextOverflow.ellipsis),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+              ),
+            ],
           ),
         ],
       ),
@@ -302,37 +265,67 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
     final auth = context.watch<AuthService>();
 
     return ResponsiveAppShell(
-      title: auth.currentUser?.nom ?? 'Console Propriétaire',
-      subtitle: 'Gestion des Points d\'Accès & Guichet de Vente',
-      roleLabel: 'PROPRIÉTAIRE & GÉRANT',
+      title: const ['Mes stations', 'Tickets', 'Vente directe', 'Mes ventes', 'Statistiques', 'Réseau et antennes'][_currentTab.clamp(0, 5)],
+      subtitle: const [
+        'Vos points d\'accès WiFi et leur état',
+        'Stock, génération et impression des tickets',
+        'Encaisser un client au guichet',
+        'Historique de vos ventes',
+        'Recettes et formules les plus vendues',
+        'Antennes et liens radio de vos stations',
+      ][_currentTab.clamp(0, 5)],
+      roleLabel: 'Propriétaire',
       roleColor: AppColors.success,
       userName: auth.currentUser?.nom ?? 'Propriétaire',
       currentIndex: _currentTab,
       onIndexChanged: (index) {
         setState(() => _currentTab = index);
-        if (index == 2) _fetchMesVentes();
-        if (index == 3) _fetchStats();
+        if (index == 3) _fetchMesVentes();
+        if (index == 4) _fetchStats();
       },
-      onLogout: () => auth.logout(),
+      onLogout: () async {
+        await auth.logout();
+        if (context.mounted) {
+          Navigator.of(context).pushNamedAndRemoveUntil(AppRouter.login, (route) => false);
+        }
+      },
       onRefresh: () {
         if (_currentTab == 0) _fetchMesSites();
         if (_currentTab == 1) _fetchMesSites();
-        if (_currentTab == 2) _fetchMesVentes();
-        if (_currentTab == 3) _fetchStats();
+        if (_currentTab == 2) _fetchMesSites();
+        if (_currentTab == 3) _fetchMesVentes();
+        if (_currentTab == 4) _fetchStats();
       },
       items: const [
-        NavShellItem(icon: Icons.router_outlined, activeIcon: Icons.router, label: 'Mes Stations'),
-        NavShellItem(icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale, label: 'Vente Directe'),
-        NavShellItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Mes Ventes'),
-        NavShellItem(icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart, label: 'Statistiques'),
+        NavShellItem(icon: Icons.router_outlined, activeIcon: Icons.router, label: 'Mes stations', shortLabel: 'Stations'),
+        NavShellItem(icon: Icons.confirmation_number_outlined, activeIcon: Icons.confirmation_number, label: 'Tickets'),
+        NavShellItem(icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale, label: 'Vente directe', shortLabel: 'Caisse'),
+        NavShellItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Mes ventes', shortLabel: 'Ventes'),
+        NavShellItem(icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart, label: 'Statistiques', shortLabel: 'Stats'),
+        NavShellItem(icon: Icons.hub_outlined, activeIcon: Icons.hub, label: 'Réseau et antennes', shortLabel: 'Réseau'),
       ],
       body: IndexedStack(
         index: _currentTab,
         children: [
           _buildSitesTab(),
+          GestionTicketsTab(
+            selectedSite: _selectedSiteForSale ?? (_mesSites.isNotEmpty ? _mesSites.first : null),
+            sites: _mesSites,
+            onSiteChanged: (site) {
+              setState(() {
+                _selectedSiteForSale = site;
+                if (site.profils.isNotEmpty) {
+                  _selectedProfilForSale = site.profils.first;
+                }
+              });
+            },
+            onRefreshRequested: _fetchMesSites,
+            onGoToVenteDirecte: () => setState(() => _currentTab = 2),
+          ),
           _buildGuichetVenteTab(),
           _buildHistoriqueVentesTab(),
           _buildStatsTab(),
+          ReseauAntennesTab(sites: _mesSites),
         ],
       ),
     );
@@ -341,292 +334,721 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
   // ==========================================
   // TAB 1 : MES STATIONS
   // ==========================================
-  Widget _buildSitesTab() {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
+  void _copyTunnelIp(String ip) {
+    Clipboard.setData(ClipboardData(text: ip));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.primaryDark,
+        content: Text('Adresse IP copiée : $ip'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
-    final onlineCount = _mesSites.where((s) => s.isOnline).length;
+  String _formatLastSeen(DateTime? dt) {
+    if (dt == null) return 'Jamais vu';
+    final diff = DateTime.now().difference(dt);
+    if (diff.isNegative || diff.inMinutes < 1) return 'À l\'instant';
+    if (diff.inMinutes < 60) return 'Il y a ${diff.inMinutes} min';
+    if (diff.inHours < 24) return 'Il y a ${diff.inHours} h';
+    return 'Il y a ${diff.inDays} j';
+  }
+
+  Widget _buildSiteFilterPill(String code, String label, int count) {
+    final selected = _siteFilter == code;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => setState(() => _siteFilter = code),
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.surface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: selected ? AppColors.primary : AppColors.border),
+            boxShadow: selected ? AppShadows.glow(AppColors.primary) : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: selected ? Colors.white.withValues(alpha: 0.22) : AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSitesTab() {
+    if (_isLoading && _mesSites.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final isWide = MediaQuery.sizeOf(context).width >= 820;
+    final onlineCount = _mesSites.where((s) => s.statut == SiteStatus.actif && s.joignable).length;
+    final offlineCount = _mesSites.where((s) => s.statut == SiteStatus.actif && !s.joignable).length;
+    final pendingCount = _mesSites.where((s) => s.statut != SiteStatus.actif).length;
+    final totalTickets = _mesSites.fold<int>(0, (acc, s) => acc + s.ticketsCount);
+    final totalVentes = _mesSites.fold<int>(0, (acc, s) => acc + s.ventesCount);
+
+    final query = _siteSearch.trim().toLowerCase();
+    final filteredSites = _mesSites.where((s) {
+      final matchesFilter = switch (_siteFilter) {
+        'ONLINE' => s.statut == SiteStatus.actif && s.joignable,
+        'OFFLINE' => s.statut == SiteStatus.actif && !s.joignable,
+        'PENDING' => s.statut != SiteStatus.actif,
+        _ => true,
+      };
+      final matchesSearch = query.isEmpty ||
+          s.nom.toLowerCase().contains(query) ||
+          (s.adresse?.toLowerCase().contains(query) ?? false) ||
+          (s.tunnelIp?.toLowerCase().contains(query) ?? false);
+      return matchesFilter && matchesSearch;
+    }).toList();
+
+    Future<void> openNewSite() async {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const InscriptionSiteScreen()),
+      );
+      _fetchMesSites();
+    }
 
     return RefreshIndicator(
       onRefresh: _fetchMesSites,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Bandeau d'état réseau du propriétaire
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF064E3B), Color(0xFF047857)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.success.withValues(alpha: 0.2),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(16),
+        padding: EdgeInsets.symmetric(horizontal: isWide ? 28 : 16, vertical: 22),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1240),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 1. Hero parc réseau
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF071A3A), Color(0xFF0B3574), AppColors.primary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    child: const Icon(Icons.wifi_tethering, color: Colors.white, size: 32),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    boxShadow: AppShadows.hero,
                   ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    child: Stack(
                       children: [
-                        const Text(
-                          'Parc de Points d\'Accès WiFi',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
+                        Positioned(
+                          right: -36,
+                          top: -48,
+                          child: Container(
+                            width: 170,
+                            height: 170,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 22),
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '$onlineCount station(s) active(s) • ${_mesSites.length} déployée(s) au total',
-                          style: const TextStyle(color: Colors.white70, fontSize: 13),
+                        Positioned(
+                          right: 60,
+                          bottom: -58,
+                          child: Container(
+                            width: 110,
+                            height: 110,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.accentBright.withValues(alpha: 0.12),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.all(isWide ? 24 : 18),
+                          child: LayoutBuilder(
+                            builder: (context, heroC) {
+                              final compact = heroC.maxWidth < 580;
+                              final identity = Row(
+                                children: [
+                                  Container(
+                                    width: compact ? 46 : 54,
+                                    height: compact ? 46 : 54,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                                    ),
+                                    child: Icon(
+                                      Icons.wifi_tethering_rounded,
+                                      color: AppColors.accentBright,
+                                      size: compact ? 24 : 28,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Parc de Points d\'Accès WiFi',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: compact ? 16.5 : 19,
+                                            letterSpacing: -0.3,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '$onlineCount en ligne · $offlineCount hors ligne'
+                                          '${pendingCount > 0 ? ' · $pendingCount en attente' : ''}',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.8),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              );
+
+                              final addBtn = ElevatedButton.icon(
+                                onPressed: openNewSite,
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('Nouveau point d\'accès'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: AppColors.primaryDark,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                                  textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                                ),
+                              );
+
+                              if (compact) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [identity, const SizedBox(height: 16), addBtn],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: identity),
+                                  const SizedBox(width: 16),
+                                  addBtn,
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const InscriptionSiteScreen()),
-                      );
-                      _fetchMesSites();
-                    },
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Nouveau Point d\'Accès'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF064E3B),
-                      textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-
-            const Text(
-              'POINTS D\'ACCÈS ENREGISTRÉS',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-                color: AppColors.textMuted,
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            if (_mesSites.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(32),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
                 ),
-                child: const Center(child: Text('Aucun point d\'accès enregistré pour le moment.')),
-              )
-            else
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _mesSites.length,
-                itemBuilder: (context, index) {
-                  final site = _mesSites[index];
-                  return _buildSiteListItem(site);
-                },
-              ),
-          ],
+                const SizedBox(height: 16),
+
+                // 2. Bandeau KPI synthétique
+                LayoutBuilder(
+                  builder: (context, c) {
+                    final cols = c.maxWidth >= 860 ? 4 : 2;
+                    const gap = 14.0;
+                    final tileW = (c.maxWidth - gap * (cols - 1)) / cols;
+                    final tiles = [
+                      NafaStatTile(
+                        label: 'Stations enregistrées',
+                        valeur: '${_mesSites.length}',
+                        icon: Icons.router_outlined,
+                        color: AppColors.primary,
+                        detail: pendingCount > 0
+                            ? '$pendingCount en attente du script'
+                            : 'Toutes configurées',
+                      ),
+                      NafaStatTile(
+                        label: 'En ligne',
+                        valeur: '$onlineCount',
+                        icon: Icons.wifi_rounded,
+                        color: AppColors.success,
+                        detail: 'Connectées sur WireGuard',
+                      ),
+                      NafaStatTile(
+                        label: 'Hors ligne',
+                        valeur: '$offlineCount',
+                        icon: Icons.portable_wifi_off_rounded,
+                        color: offlineCount > 0 ? AppColors.danger : AppColors.textMuted,
+                        detail: offlineCount > 0 ? 'Aucun signal récent' : 'Tous joignables',
+                      ),
+                      NafaStatTile(
+                        label: 'Tickets du parc',
+                        valeur: '$totalTickets',
+                        icon: Icons.confirmation_number_outlined,
+                        color: AppColors.secondary,
+                        detail: '$totalVentes vente${totalVentes > 1 ? 's' : ''} réalisée${totalVentes > 1 ? 's' : ''}',
+                      ),
+                    ];
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: tiles.map((t) => SizedBox(width: tileW, child: t)).toList(),
+                    );
+                  },
+                ),
+                const SizedBox(height: 20),
+
+                // 3. Barre de recherche et filtres
+                LayoutBuilder(
+                  builder: (context, c) {
+                    final compact = c.maxWidth < 740;
+                    final searchField = TextField(
+                      controller: _siteSearchCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Rechercher une station, quartier ou IP...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.textMuted),
+                        suffixIcon: _siteSearch.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () {
+                                  _siteSearchCtrl.clear();
+                                  setState(() => _siteSearch = '');
+                                },
+                              )
+                            : null,
+                        isDense: true,
+                        fillColor: AppColors.surface,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                      onChanged: (val) => setState(() => _siteSearch = val),
+                    );
+
+                    final filters = SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildSiteFilterPill('ALL', 'Toutes', _mesSites.length),
+                          const SizedBox(width: 8),
+                          _buildSiteFilterPill('ONLINE', 'En ligne', onlineCount),
+                          const SizedBox(width: 8),
+                          _buildSiteFilterPill('OFFLINE', 'Hors ligne', offlineCount),
+                          if (pendingCount > 0) ...[
+                            const SizedBox(width: 8),
+                            _buildSiteFilterPill('PENDING', 'En attente', pendingCount),
+                          ],
+                        ],
+                      ),
+                    );
+
+                    if (compact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [searchField, const SizedBox(height: 12), filters],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: searchField),
+                        const SizedBox(width: 14),
+                        filters,
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                // 4. Grille responsive des stations (2 colonnes sur bureau)
+                if (_mesSites.isEmpty)
+                  NafaCard(
+                    child: NafaEmptyState(
+                      icon: Icons.router_outlined,
+                      titre: 'Aucun point d\'accès enregistré',
+                      message: 'Ajoutez votre première station MikroTik pour générer son script de configuration.',
+                      actionLabel: 'Actualiser',
+                      onAction: _fetchMesSites,
+                    ),
+                  )
+                else if (filteredSites.isEmpty)
+                  NafaCard(
+                    child: NafaEmptyState(
+                      icon: Icons.search_off_rounded,
+                      titre: 'Aucune station trouvée',
+                      message: 'Aucune station ne correspond à vos filtres actuels.',
+                      actionLabel: 'Réinitialiser les filtres',
+                      onAction: () {
+                        _siteSearchCtrl.clear();
+                        setState(() {
+                          _siteSearch = '';
+                          _siteFilter = 'ALL';
+                        });
+                      },
+                    ),
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (context, gridC) {
+                      final cols = gridC.maxWidth >= 820 ? 2 : 1;
+                      const gap = 16.0;
+                      final cardW = cols == 1 ? gridC.maxWidth : (gridC.maxWidth - gap) / 2;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: filteredSites
+                            .map((site) => SizedBox(width: cardW, child: _buildSiteListItem(site)))
+                            .toList(),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
   Widget _buildSiteListItem(SiteModel site) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: (site.isOnline ? AppColors.success : AppColors.warning).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.router,
-                      color: site.isOnline ? AppColors.success : AppColors.warning,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        site.nom,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary),
-                      ),
-                      if (site.adresse != null)
-                        Text(site.adresse!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                    ],
-                  ),
-                ],
-              ),
-              _buildStatusPill(site.statut),
-            ],
-          ),
-          const SizedBox(height: 14),
+    final isPending = site.statut != SiteStatus.actif;
+    final isReachable = !isPending && site.joignable;
+    final statusColor = isPending
+        ? AppColors.warning
+        : isReachable
+            ? AppColors.success
+            : AppColors.danger;
 
-          // Métadonnées techniques
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceElevated,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
+    void selectSiteAndGo(int tab) {
+      setState(() {
+        _selectedSiteForSale = site;
+        if (site.profils.isNotEmpty) {
+          _selectedProfilForSale = site.profils.first;
+        }
+        _currentTab = tab;
+      });
+    }
+
+    void openScript() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TelechargementScriptScreen(
+            siteId: site.id,
+            siteNom: site.nom,
+            adresse: isPending ? site.adresse : null,
+            subnetOctet: isPending ? site.subnetOctet : null,
+            profils: isPending
+                ? site.profils
+                    .map((p) => ProfilFormData(
+                          nom: p.nom,
+                          duree: p.duree,
+                          debit: p.debit,
+                          prix: p.prix,
+                        ))
+                    .toList()
+                : null,
+          ),
+        ),
+      );
+    }
+
+    return NafaCard(
+      hoverable: true,
+      accentTopColor: statusColor,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.vpn_lock, size: 16, color: AppColors.secondary),
-                const SizedBox(width: 8),
-                Text(
-                  'Tunnel WireGuard : ${site.tunnelIp ?? "En attente"}',
-                  style: const TextStyle(fontSize: 12, fontFamily: 'monospace', color: AppColors.textSecondary),
+                // En-tête : icône coordonnée au statut + nom/adresse + pill statut
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            statusColor.withValues(alpha: 0.16),
+                            statusColor.withValues(alpha: 0.06),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: statusColor.withValues(alpha: 0.24)),
+                      ),
+                      child: Icon(
+                        isPending
+                            ? Icons.hourglass_top_rounded
+                            : (isReachable ? Icons.router_rounded : Icons.router_outlined),
+                        color: statusColor,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            site.nom,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15.5,
+                              color: AppColors.primaryDark,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            site.adresse?.isNotEmpty == true ? site.adresse! : 'Adresse non renseignée',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildStatusPill(site),
+                  ],
                 ),
-                const Spacer(),
-                Text(
-                  '${site.profils.length} formule(s) tarifaire(s)',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                const SizedBox(height: 14),
+
+                // Pastilles techniques séparées et aérées (IP copiable, formules, tickets, dernier signal)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    InkWell(
+                      onTap: site.tunnelIp != null ? () => _copyTunnelIp(site.tunnelIp!) : null,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceLight,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.vpn_lock_rounded, size: 14, color: AppColors.secondary),
+                            const SizedBox(width: 6),
+                            Text(
+                              site.tunnelIp ?? 'IP en attente',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                            if (site.tunnelIp != null) ...[
+                              const SizedBox(width: 6),
+                              const Icon(Icons.copy_rounded, size: 12, color: AppColors.textMuted),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    _buildMetaChip(
+                      Icons.local_offer_outlined,
+                      '${site.profils.length} formule${site.profils.length > 1 ? 's' : ''}',
+                    ),
+                    _buildMetaChip(
+                      Icons.confirmation_number_outlined,
+                      '${site.ticketsCount} ticket${site.ticketsCount > 1 ? 's' : ''}',
+                    ),
+                    if (!isPending)
+                      _buildMetaChip(
+                        Icons.schedule_rounded,
+                        _formatLastSeen(site.lastSeenAt),
+                        color: isReachable ? AppColors.success : AppColors.textMuted,
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const Divider(height: 1),
 
-          // Barre d'actions
-          Row(
-            children: [
-              if (site.statut == SiteStatus.enAttente) ...[
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => TelechargementScriptScreen(
-                            siteId: site.id,
-                            siteNom: site.nom,
-                            adresse: site.adresse,
-                            subnetOctet: site.subnetOctet,
-                            profils: site.profils.map((p) => ProfilFormData(
-                              nom: p.nom,
-                              duree: p.duree,
-                              debit: p.debit,
-                              prix: p.prix,
-                            )).toList(),
+          // Pied de carte : actions propres et hiérarchisées
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: isPending
+                ? SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: openScript,
+                      icon: const Icon(Icons.terminal_rounded, size: 16),
+                      label: const Text(
+                        'Télécharger le script MikroTik (.rsc)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.warning,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                      ),
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth < 360) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () => selectSiteAndGo(1),
+                                    icon: const Icon(Icons.confirmation_number_outlined, size: 15),
+                                    label: const Text('Tickets'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => selectSiteAndGo(2),
+                                    icon: const Icon(Icons.point_of_sale_outlined, size: 15),
+                                    label: const Text('Caisse'),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: openScript,
+                              icon: const Icon(Icons.code_rounded, size: 15),
+                              label: const Text('Script .rsc'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 9),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+
+                      return Row(
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: () => selectSiteAndGo(1),
+                            icon: const Icon(Icons.confirmation_number_outlined, size: 15),
+                            label: const Text('Tickets'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => selectSiteAndGo(2),
+                            icon: const Icon(Icons.point_of_sale_outlined, size: 15),
+                            label: const Text('Vente directe'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton.icon(
+                            onPressed: openScript,
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.textSecondary,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(Icons.code_rounded, size: 15),
+                            label: const Text('Script .rsc', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          ),
+                        ],
                       );
                     },
-                    icon: const Icon(Icons.terminal, size: 16),
-                    label: const Text('Télécharger Script Mikrotik (.rsc)'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.warning,
-                      foregroundColor: Colors.black87,
-                    ),
                   ),
-                ),
-              ] else ...[
-                ElevatedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _selectedSiteForSale = site;
-                      if (site.profils.isNotEmpty) {
-                        _selectedProfilForSale = site.profils.first;
-                      }
-                      _currentTab = 1;
-                    });
-                  },
-                  icon: const Icon(Icons.add_shopping_cart, size: 16),
-                  label: const Text('Guichet Vente'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TelechargementScriptScreen(
-                          siteId: site.id,
-                          siteNom: site.nom,
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.code, size: 16),
-                  label: const Text('Script .rsc'),
-                ),
-              ],
-            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatusPill(SiteStatus statut) {
-    final isOnline = statut == SiteStatus.actif;
-    final color = isOnline ? AppColors.success : AppColors.warning;
-    final text = isOnline ? 'Connecté' : 'En attente .rsc';
-
+  Widget _buildMetaChip(IconData icon, String label, {Color? color}) {
+    final c = color ?? AppColors.textSecondary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        color: AppColors.surfaceElevated.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
-          const SizedBox(width: 6),
-          Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+          Icon(icon, size: 13.5, color: c),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _buildStatusPill(SiteModel site) {
+    // Validée ne veut pas dire joignable : on se fie au dernier signal du routeur
+    if (site.statut != SiteStatus.actif) {
+      return const NafaPill.warning('En attente');
+    }
+    if (site.joignable) {
+      return const NafaPill.success('En ligne', pulse: true);
+    }
+    return const NafaPill.danger('Hors ligne');
   }
 
   // ==========================================
@@ -636,7 +1058,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
     final availableProfils = _selectedSiteForSale?.profils ?? [];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 500 ? 16.0 : 24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -662,7 +1084,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
                         return DropdownMenuItem<String>(
                           value: site.id,
                           child: Text(
-                            '${site.nom} (${site.statutDisplayName})',
+                            site.statut == SiteStatus.actif ? site.nom : '${site.nom} (${site.statutDisplayName})',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         );
@@ -697,10 +1119,12 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: MediaQuery.of(context).size.width > 900 ? 4 : (MediaQuery.of(context).size.width > 600 ? 3 : 2),
+                crossAxisCount: MediaQuery.sizeOf(context).width > 900
+                    ? 4
+                    : (MediaQuery.sizeOf(context).width > 600 ? 3 : (MediaQuery.sizeOf(context).width < 340 ? 1 : 2)),
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 1.55,
+                childAspectRatio: MediaQuery.sizeOf(context).width < 450 ? 1.25 : 1.55,
               ),
               itemCount: availableProfils.length,
               itemBuilder: (context, index) {
@@ -714,7 +1138,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
                     duration: const Duration(milliseconds: 180),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : AppColors.surface,
+                      color: isSelected ? AppColors.primarySoft : AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: isSelected ? AppColors.primary : AppColors.border,
@@ -760,7 +1184,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
                           style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w900,
-                            color: AppColors.success,
+                            color: AppColors.primaryDark,
                             letterSpacing: -0.5,
                           ),
                         ),
@@ -780,11 +1204,13 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
 
           Row(
             children: [
-              _buildPaymentOption('Espèces', 'ESPECES', Icons.payments_outlined, AppColors.cashGreen),
-              const SizedBox(width: 12),
-              _buildPaymentOption('Wave', 'WAVE', Icons.waves, AppColors.waveBlue),
-              const SizedBox(width: 12),
-              _buildPaymentOption('Orange Money', 'ORANGE_MONEY', Icons.phone_android, AppColors.orangeMoney),
+              _buildPaymentOption('Espèces', 'ESPECES', icon: Icons.payments_outlined, color: AppColors.cashGreen),
+              const SizedBox(width: 8),
+              _buildPaymentOption('Wave', 'WAVE', imageAsset: 'assets/images/wave.png', color: AppColors.waveBlue),
+              const SizedBox(width: 8),
+              _buildPaymentOption('Orange', 'ORANGE_MONEY', imageAsset: 'assets/images/orange_money.jpg', color: AppColors.orangeMoney),
+              const SizedBox(width: 8),
+              _buildPaymentOption('Moov', 'MOOV_MONEY', imageAsset: 'assets/images/moov_money.jpg', color: AppColors.primaryDark),
             ],
           ),
           const SizedBox(height: 28),
@@ -798,11 +1224,14 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
               icon: _isGeneratingTicket
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.confirmation_number_outlined),
-              label: Text(
-                _isGeneratingTicket
-                    ? 'Inscription sur le routeur Mikrotik...'
-                    : 'Générer & Encaisser (${Formatters.currency(_selectedProfilForSale?.prix ?? 0)})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _isGeneratingTicket
+                      ? 'Inscription sur le routeur Mikrotik...'
+                      : 'Encaisser ${Formatters.currency(_selectedProfilForSale?.prix ?? 0)}',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
@@ -828,14 +1257,14 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
     );
   }
 
-  Widget _buildPaymentOption(String label, String value, IconData icon, Color color) {
+  Widget _buildPaymentOption(String label, String value, {IconData? icon, String? imageAsset, required Color color}) {
     final isSelected = _modePaiement == value;
     return Expanded(
       child: InkWell(
         onTap: () => setState(() => _modePaiement = value),
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           decoration: BoxDecoration(
             color: isSelected ? color.withValues(alpha: 0.15) : AppColors.surface,
             borderRadius: BorderRadius.circular(14),
@@ -845,15 +1274,42 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
             ),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 22, color: isSelected ? color : AppColors.textSecondary),
+              if (imageAsset != null)
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset(
+                    imageAsset,
+                    fit: BoxFit.contain,
+                    errorBuilder: (ctx, err, stack) => Icon(icon ?? Icons.payments_outlined, size: 20, color: isSelected ? color : AppColors.textSecondary),
+                  ),
+                )
+              else
+                Icon(icon ?? Icons.payments_outlined, size: 22, color: isSelected ? color : AppColors.textSecondary),
               const SizedBox(height: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected ? color : AppColors.textPrimary,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? color : AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -873,7 +1329,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
       onRefresh: _fetchMesVentes,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 500 ? 16.0 : 24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -945,7 +1401,7 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.12),
+                            color: AppColors.primarySoft,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(Icons.wifi, color: AppColors.primary, size: 20),
@@ -984,8 +1440,12 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
                         ),
                         const SizedBox(width: 8),
                         IconButton(
-                          icon: const Icon(Icons.print, size: 20, color: AppColors.textMuted),
-                          tooltip: 'Réimprimer',
+                          icon: Icon(
+                            ticket.isCommissionVente ? Icons.print_disabled : Icons.print,
+                            size: 20,
+                            color: ticket.isCommissionVente ? AppColors.error : AppColors.textMuted,
+                          ),
+                          tooltip: ticket.isCommissionVente ? 'Impression refusée (Commission vente)' : 'Réimprimer',
                           onPressed: () => ImpressionTicketWidget.printTicket(context, ticket),
                         ),
                       ],
@@ -1006,106 +1466,100 @@ class _SuiviSiteScreenState extends State<SuiviSiteScreen> {
     if (_isLoadingStats) return const Center(child: CircularProgressIndicator());
 
     final repartition = (_siteStats?['repartitionProfils'] as List?) ?? [];
+    final isMobile = MediaQuery.sizeOf(context).width < 550;
+    final total = _siteStats?['chiffreAffairesTotal'] ?? 0;
+    final aujourdhui = _siteStats?['chiffreAffairesAujourdhui'] ?? 0;
+    final ventes = repartition.fold<num>(0, (s, e) => s + ((e['count'] ?? 0) as num));
+    final caMax = repartition.fold<num>(1, (m, e) {
+      final ca = (e['chiffreAffaires'] ?? 0) as num;
+      return ca > m ? ca : m;
+    });
+
+    final tuiles = [
+      NafaStatTile(label: 'Recettes du jour', valeur: Formatters.currency(aujourdhui), icon: Icons.today_rounded, color: AppColors.success),
+      NafaStatTile(label: 'Recettes totales', valeur: Formatters.currency(total), icon: Icons.account_balance_wallet_outlined),
+      NafaStatTile(label: 'Tickets vendus', valeur: '$ventes', icon: Icons.confirmation_number_outlined, color: AppColors.secondary),
+    ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
+      padding: EdgeInsets.all(isMobile ? 16.0 : 24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'PERFORMANCE DE LA STATION — ${_selectedSiteForSale?.nom ?? "Mon Site"}',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 16),
-
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Recettes Totales', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-                      const SizedBox(height: 8),
-                      Text(
-                        Formatters.currency(_siteStats?['chiffreAffairesTotal'] ?? 0),
-                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 26, fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF064E3B),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Recettes Aujourd\'hui', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                      const SizedBox(height: 8),
-                      Text(
-                        Formatters.currency(_siteStats?['chiffreAffairesAujourdhui'] ?? 0),
-                        style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 28),
-
-          const Text(
-            'RÉPARTITION PAR FORMULE',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: AppColors.textMuted),
+            _selectedSiteForSale?.nom ?? 'Ma station',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 14),
-
-          if (repartition.isEmpty)
-            const Center(child: Text('Aucune vente enregistrée sur cette station.'))
+          if (isMobile)
+            ...tuiles.expand((t) => [t, const SizedBox(height: 10)])
           else
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: repartition.length,
-              itemBuilder: (context, index) {
-                final item = repartition[index];
-                final nom = item['nom'] ?? 'Formule';
-                final count = item['count'] ?? 0;
-                final ca = item['chiffreAffaires'] ?? 0;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(nom, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textPrimary)),
-                      Text('$count vendu(s)', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                      Text(
-                        Formatters.currency(ca),
-                        style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.success, fontSize: 15),
+            Row(
+              children: [
+                for (var k = 0; k < tuiles.length; k++) ...[
+                  if (k > 0) const SizedBox(width: 14),
+                  Expanded(child: tuiles[k]),
+                ],
+              ],
+            ),
+          const SizedBox(height: 28),
+          const Text('Formules les plus vendues', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryDark)),
+          const SizedBox(height: 12),
+          if (repartition.isEmpty)
+            const NafaCard(
+              child: NafaEmptyState(
+                icon: Icons.bar_chart_rounded,
+                titre: 'Pas encore de vente',
+                message: 'Les recettes de cette station apparaîtront ici dès la première vente.',
+              ),
+            )
+          else
+            NafaCard(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Column(
+                children: [
+                  for (var k = 0; k < repartition.length; k++) ...[
+                    if (k > 0) const Divider(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${repartition[k]['nom'] ?? 'Formule'}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.primaryDark),
+                                ),
+                              ),
+                              Text(
+                                '${repartition[k]['count'] ?? 0} vendu(s)',
+                                style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                              ),
+                              const SizedBox(width: 14),
+                              Text(
+                                Formatters.currency(repartition[k]['chiffreAffaires'] ?? 0),
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.primaryDark),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(99),
+                            child: LinearProgressIndicator(
+                              value: (((repartition[k]['chiffreAffaires'] ?? 0) as num) / caMax).toDouble(),
+                              minHeight: 8,
+                              backgroundColor: AppColors.surfaceElevated,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                  ],
+                ],
+              ),
             ),
         ],
       ),

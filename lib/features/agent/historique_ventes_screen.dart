@@ -1,9 +1,9 @@
+import '../../core/api/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/api/endpoints.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/models/ticket_model.dart';
-import '../../core/models/profil_model.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/utils/formatters.dart';
 import 'impression_ticket_widget.dart';
@@ -38,59 +38,16 @@ class _HistoriqueVentesScreenState extends State<HistoriqueVentesScreen> {
       if (response.statusCode == 200 && response.data['success'] == true) {
         final List list = response.data['tickets'] ?? [];
         setState(() {
-          _tickets = list.map((item) => TicketModel.fromJson(item)).toList();
+          _tickets = list.map((item) => TicketModel.fromJson(Map<String, dynamic>.from(item as Map))).toList();
         });
       }
-    } catch (_) {
-      // Données de simulation si backend indisponible
-      setState(() {
-        _tickets = [
-          TicketModel(
-            id: 't-1',
-            code: '7K39B2',
-            profilId: 'p-1',
-            profil: ProfilModel(id: 'p-1', nom: 'Pass 1 Heure', duree: 60, debit: '2M/2M', prix: 100, siteId: 's-1'),
-            siteId: 's-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.actif,
-            modePaiement: 'ESPECES',
-            createdAt: DateTime.now().subtract(const Duration(minutes: 12)),
-          ),
-          TicketModel(
-            id: 't-2',
-            code: '9M44X8',
-            profilId: 'p-3',
-            profil: ProfilModel(id: 'p-3', nom: 'Pass 24 Heures', duree: 1440, debit: '3M/3M', prix: 500, siteId: 's-1'),
-            siteId: 's-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.disponible,
-            modePaiement: 'WAVE',
-            createdAt: DateTime.now().subtract(const Duration(minutes: 35)),
-          ),
-          TicketModel(
-            id: 't-3',
-            code: '2L81C5',
-            profilId: 'p-2',
-            profil: ProfilModel(id: 'p-2', nom: 'Pass 3 Heures', duree: 180, debit: '2M/2M', prix: 250, siteId: 's-1'),
-            siteId: 's-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.expire,
-            modePaiement: 'ORANGE_MONEY',
-            createdAt: DateTime.now().subtract(const Duration(hours: 4)),
-          ),
-          TicketModel(
-            id: 't-4',
-            code: '8X91P0',
-            profilId: 'p-5',
-            profil: ProfilModel(id: 'p-5', nom: 'Pass 1 Mois', duree: 43200, debit: '10M/10M', prix: 10000, siteId: 's-1'),
-            siteId: 's-1',
-            siteNom: 'WiFi Zone Dakar Plateau',
-            statut: TicketStatus.actif,
-            modePaiement: 'WAVE',
-            createdAt: DateTime.now().subtract(const Duration(days: 2)),
-          ),
-        ];
-      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _tickets = []);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: AppColors.danger, content: Text(ApiClient.messageErreur(e))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -109,7 +66,7 @@ class _HistoriqueVentesScreenState extends State<HistoriqueVentesScreen> {
           // Bandeau récapitulatif
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: AppColors.primary.withValues(alpha: 0.08),
+            color: AppColors.primarySoft,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -143,7 +100,7 @@ class _HistoriqueVentesScreenState extends State<HistoriqueVentesScreen> {
                                 leading: Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.1),
+                                    color: AppColors.primarySoft,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: const Icon(Icons.wifi, color: AppColors.primary, size: 20),
@@ -174,8 +131,12 @@ class _HistoriqueVentesScreenState extends State<HistoriqueVentesScreen> {
                                     ),
                                     const SizedBox(width: 6),
                                     IconButton(
-                                      icon: const Icon(Icons.print, size: 20),
-                                      tooltip: 'Réimprimer',
+                                      icon: Icon(
+                                        ticket.isCommissionVente ? Icons.print_disabled : Icons.print,
+                                        size: 20,
+                                        color: ticket.isCommissionVente ? AppColors.error : null,
+                                      ),
+                                      tooltip: ticket.isCommissionVente ? 'Impression refusée (Commission vente)' : 'Réimprimer',
                                       onPressed: () => ImpressionTicketWidget.printTicket(context, ticket),
                                     ),
                                   ],
