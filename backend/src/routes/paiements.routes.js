@@ -17,6 +17,7 @@ function send(res, error, fallback) {
     success: false,
     code: error.code,
     message: error.status ? error.message : fallback,
+    ...(error.paiementEnCours ? { paiementEnCours: error.paiementEnCours } : {}),
   });
 }
 

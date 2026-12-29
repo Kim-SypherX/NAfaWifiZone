@@ -242,7 +242,41 @@ async function initierSirapay(
       },
     });
     if (enAttente >= paiementConfig.maxEnAttente) {
-      throw httpError(429, 'Vous avez déjà un paiement en cours. Terminez-le ou annulez-le avant de recommencer.', 'PAIEMENT_EN_COURS');
+      const dernier = typeof db.paiement.findFirst === 'function'
+        ? await db.paiement.findFirst({
+            where: {
+              statut: 'EN_ATTENTE',
+              expiresAt: { gt: now },
+              OR: filtresIdentite,
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null;
+      const err = httpError(
+        429,
+        'Vous avez déjà un paiement en cours. Terminez-le ou annulez-le avant de recommencer.',
+        'PAIEMENT_EN_COURS',
+      );
+      if (dernier) {
+        err.paiementEnCours = {
+          fournisseur: dernier.operateur === 'SIRAPAY' ? 'SIRAPAY' : 'ORANGE_MONEY_SMS',
+          operateur: dernier.operateur,
+          jeton: dernier.jeton,
+          reference: dernier.reference,
+          montant: dernier.montant,
+          expiresAt: dernier.expiresAt,
+          ...(dernier.operateur === 'SIRAPAY'
+            ? {
+                sirapayId: dernier.sirapayId || null,
+                lienPaiement: dernier.lienPaiement || null,
+                frais: dernier.frais ?? 0,
+                montantTotal: dernier.montantTotal ?? dernier.montant,
+                mode: dernier.mode || null,
+              }
+            : ussdFor(dernier.montant)),
+        };
+      }
+      throw err;
     }
   }
 
@@ -350,7 +384,41 @@ async function initierOrangeMoneySms(
     },
   });
   if (enAttente >= paiementConfig.maxEnAttente) {
-    throw httpError(429, 'Vous avez déjà un paiement en cours. Terminez-le ou attendez quelques minutes.', 'PAIEMENT_EN_COURS');
+    const dernier = typeof db.paiement.findFirst === 'function'
+      ? await db.paiement.findFirst({
+          where: {
+            statut: 'EN_ATTENTE',
+            expiresAt: { gt: now },
+            OR: [{ telephone: tel }, ...(mac ? [{ clientMac: mac }] : [])],
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+    const err = httpError(
+      429,
+      'Vous avez déjà un paiement en cours. Terminez-le ou annulez-le avant de recommencer.',
+      'PAIEMENT_EN_COURS',
+    );
+    if (dernier) {
+      err.paiementEnCours = {
+        fournisseur: dernier.operateur === 'SIRAPAY' ? 'SIRAPAY' : 'ORANGE_MONEY_SMS',
+        operateur: dernier.operateur,
+        jeton: dernier.jeton,
+        reference: dernier.reference,
+        montant: dernier.montant,
+        expiresAt: dernier.expiresAt,
+        ...(dernier.operateur === 'SIRAPAY'
+          ? {
+              sirapayId: dernier.sirapayId || null,
+              lienPaiement: dernier.lienPaiement || null,
+              frais: dernier.frais ?? 0,
+              montantTotal: dernier.montantTotal ?? dernier.montant,
+              mode: dernier.mode || null,
+            }
+          : ussdFor(dernier.montant)),
+      };
+    }
+    throw err;
   }
 
   const expiresAt = new Date(now.getTime() + paiementConfig.reservationMinutes * 60 * 1000);
@@ -726,6 +794,7 @@ async function etat(jeton, db = defaultPrisma, now = new Date(), opts = {}) {
   const base = {
     fournisseur: estSirapay ? 'SIRAPAY' : 'ORANGE_MONEY_SMS',
     operateur: p.operateur || 'ORANGE_MONEY',
+    jeton: p.jeton,
     reference: p.reference,
     statut: statutEffectif,
     montant: p.montant,
