@@ -9,6 +9,7 @@ const router = express.Router();
 
 const ALLOWED_ROLES = ['ADMIN', 'PROPRIETAIRE', 'AGENT'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_DOMAIN = '@tel.nafawifi.local';
 
 function signToken(user) {
   return jwt.sign(
@@ -22,8 +23,45 @@ function signToken(user) {
   );
 }
 
-function normalizeEmail(raw) {
-  return typeof raw === 'string' ? raw.toLowerCase().trim() : '';
+/**
+ * Accepte soit un email classique, soit un numéro de téléphone (8 à 15 chiffres).
+ * Pour rester 100 % compatible avec la colonne `User.email @unique` existante sans
+ * migration SQL, un téléphone est stocké sous la forme `<chiffres>@tel.nafawifi.local`
+ * et réaffiché en `+chiffres` côté client.
+ */
+function normalizeIdentifier(raw) {
+  const cleaned = typeof raw === 'string' ? raw.trim() : '';
+  if (!cleaned) return null;
+
+  if (cleaned.includes('@')) {
+    const email = cleaned.toLowerCase();
+    if (!EMAIL_RE.test(email)) return null;
+    return { value: email, type: 'email' };
+  }
+
+  let digits = cleaned.replace(/[\s\-().+]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (!/^\d{8,15}$/.test(digits)) return null;
+  if (digits.length === 8) digits = `226${digits}`;
+  return { value: `${digits}${PHONE_DOMAIN}`, type: 'phone' };
+}
+
+function formatDisplayIdentifier(storedEmail) {
+  const s = String(storedEmail || '');
+  if (s.endsWith(PHONE_DOMAIN)) {
+    return `+${s.slice(0, -PHONE_DOMAIN.length)}`;
+  }
+  return s;
+}
+
+function formatUserForClient(user) {
+  if (!user) return user;
+  const display = formatDisplayIdentifier(user.email);
+  return {
+    ...user,
+    email: display,
+    identifiant: display,
+  };
 }
 
 function publicSignupEnabled() {
@@ -36,17 +74,26 @@ function publicSignupEnabled() {
  */
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body || {};
+    const rawIdent = req.body?.identifiant ?? req.body?.email;
+    const password = req.body?.password;
 
-    if (!email || !password) {
+    if (!rawIdent || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Email et mot de passe requis.',
+        message: 'Identifiant (téléphone ou email) et mot de passe requis.',
+      });
+    }
+
+    const parsed = normalizeIdentifier(rawIdent);
+    if (!parsed) {
+      return res.status(401).json({
+        success: false,
+        message: 'Identifiants invalides.',
       });
     }
 
     const user = await prisma.user.findUnique({
-      where: { email: normalizeEmail(email) },
+      where: { email: parsed.value },
       include: {
         site: {
           select: { id: true, nom: true, statut: true },
@@ -75,14 +122,14 @@ router.post('/login', async (req, res) => {
       success: true,
       message: 'Connexion réussie.',
       token,
-      user: {
+      user: formatUserForClient({
         id: user.id,
         nom: user.nom,
         email: user.email,
         role: user.role,
         siteId: user.siteId,
         site: user.site,
-      },
+      }),
     });
   } catch (error) {
     console.error('Erreur login:', error);
@@ -113,7 +160,7 @@ router.get('/me', authMiddleware, async (req, res) => {
 
     return res.json({
       success: true,
-      user: {
+      user: formatUserForClient({
         id: user.id,
         nom: user.nom,
         email: user.email,
@@ -121,7 +168,7 @@ router.get('/me', authMiddleware, async (req, res) => {
         siteId: user.siteId,
         site: user.site,
         proprietaireSites: user.proprietaireSites,
-      },
+      }),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
@@ -143,7 +190,7 @@ router.post('/register', async (req, res) => {
     }
 
     const nom = typeof req.body?.nom === 'string' ? req.body.nom.trim() : '';
-    const email = normalizeEmail(req.body?.email);
+    const parsedIdent = normalizeIdentifier(req.body?.identifiant ?? req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     if (!nom || nom.length < 2 || nom.length > 100) {
@@ -152,10 +199,10 @@ router.post('/register', async (req, res) => {
         message: 'Veuillez saisir un nom complet valide (2 à 100 caractères).',
       });
     }
-    if (!EMAIL_RE.test(email)) {
+    if (!parsedIdent) {
       return res.status(400).json({
         success: false,
-        message: 'Adresse email invalide.',
+        message: 'Saisissez un numéro de téléphone valide (8 chiffres min.) ou une adresse email.',
       });
     }
     if (password.length < 8) {
@@ -165,11 +212,13 @@ router.post('/register', async (req, res) => {
       });
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email: parsedIdent.value } });
     if (existing) {
       return res.status(409).json({
         success: false,
-        message: 'Cet email est déjà utilisé.',
+        message: parsedIdent.type === 'phone'
+          ? 'Ce numéro de téléphone est déjà utilisé.'
+          : 'Cet email est déjà utilisé.',
       });
     }
 
@@ -180,7 +229,7 @@ router.post('/register', async (req, res) => {
     const user = await prisma.user.create({
       data: {
         nom,
-        email,
+        email: parsedIdent.value,
         password: hashedPassword,
         role: 'PROPRIETAIRE',
         siteId: null,
@@ -194,13 +243,14 @@ router.post('/register', async (req, res) => {
       },
     });
 
+    const formattedUser = formatUserForClient(user);
     const token = signToken(user);
 
     return res.status(201).json({
       success: true,
       message: 'Compte propriétaire créé avec succès.',
       token,
-      user,
+      user: formattedUser,
     });
   } catch (error) {
     console.error('Erreur inscription:', error);
@@ -231,7 +281,7 @@ router.get('/users', authMiddleware, roleGuard(['ADMIN']), async (_req, res) => 
       select: USER_SAFE_SELECT,
       orderBy: [{ role: 'asc' }, { createdAt: 'desc' }],
     });
-    return res.json({ success: true, users });
+    return res.json({ success: true, users: users.map(formatUserForClient) });
   } catch (error) {
     console.error('Erreur liste utilisateurs:', error);
     return res.status(500).json({ success: false, message: 'Erreur lors de la récupération des comptes.' });
@@ -242,7 +292,7 @@ router.get('/users', authMiddleware, roleGuard(['ADMIN']), async (_req, res) => 
 router.post('/users', authMiddleware, roleGuard(['ADMIN']), async (req, res) => {
   try {
     const nom = typeof req.body?.nom === 'string' ? req.body.nom.trim() : '';
-    const email = normalizeEmail(req.body?.email);
+    const parsedIdent = normalizeIdentifier(req.body?.identifiant ?? req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const role = typeof req.body?.role === 'string' ? req.body.role.toUpperCase().trim() : 'PROPRIETAIRE';
     const rawSiteId = req.body?.siteId ? String(req.body.siteId).trim() : null;
@@ -250,8 +300,8 @@ router.post('/users', authMiddleware, roleGuard(['ADMIN']), async (req, res) => 
     if (!nom || nom.length < 2 || nom.length > 100) {
       return res.status(400).json({ success: false, message: 'Nom complet obligatoire (2 à 100 caractères).' });
     }
-    if (!EMAIL_RE.test(email)) {
-      return res.status(400).json({ success: false, message: 'Adresse email invalide.' });
+    if (!parsedIdent) {
+      return res.status(400).json({ success: false, message: 'Téléphone (8 chiffres min.) ou adresse email invalide.' });
     }
     if (password.length < 8) {
       return res.status(400).json({ success: false, message: 'Le mot de passe doit contenir au moins 8 caractères.' });
@@ -260,9 +310,14 @@ router.post('/users', authMiddleware, roleGuard(['ADMIN']), async (req, res) => 
       return res.status(400).json({ success: false, message: 'Rôle invalide (ADMIN, PROPRIETAIRE ou AGENT).' });
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email: parsedIdent.value } });
     if (existing) {
-      return res.status(409).json({ success: false, message: 'Cet email est déjà utilisé.' });
+      return res.status(409).json({
+        success: false,
+        message: parsedIdent.type === 'phone'
+          ? 'Ce numéro de téléphone est déjà utilisé.'
+          : 'Cet email est déjà utilisé.',
+      });
     }
 
     let siteId = null;
@@ -278,14 +333,14 @@ router.post('/users', authMiddleware, roleGuard(['ADMIN']), async (req, res) => 
     const hashedPassword = await bcrypt.hash(password, salt);
 
     const user = await prisma.user.create({
-      data: { nom, email, password: hashedPassword, role, siteId },
+      data: { nom, email: parsedIdent.value, password: hashedPassword, role, siteId },
       select: USER_SAFE_SELECT,
     });
 
     return res.status(201).json({
       success: true,
       message: 'Compte créé avec succès.',
-      user,
+      user: formatUserForClient(user),
     });
   } catch (error) {
     console.error('Erreur création utilisateur:', error);
@@ -312,17 +367,23 @@ router.patch('/users/:id', authMiddleware, roleGuard(['ADMIN']), async (req, res
       data.nom = nom;
     }
 
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'email')) {
-      const email = normalizeEmail(req.body.email);
-      if (!EMAIL_RE.test(email)) {
-        return res.status(400).json({ success: false, message: 'Adresse email invalide.' });
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'email') ||
+        Object.prototype.hasOwnProperty.call(req.body || {}, 'identifiant')) {
+      const parsedIdent = normalizeIdentifier(req.body?.identifiant ?? req.body?.email);
+      if (!parsedIdent) {
+        return res.status(400).json({ success: false, message: 'Téléphone (8 chiffres min.) ou adresse email invalide.' });
       }
-      if (email !== existant.email) {
-        const dup = await prisma.user.findUnique({ where: { email } });
+      if (parsedIdent.value !== existant.email) {
+        const dup = await prisma.user.findUnique({ where: { email: parsedIdent.value } });
         if (dup) {
-          return res.status(409).json({ success: false, message: 'Cet email est déjà utilisé.' });
+          return res.status(409).json({
+            success: false,
+            message: parsedIdent.type === 'phone'
+              ? 'Ce numéro de téléphone est déjà utilisé.'
+              : 'Cet email est déjà utilisé.',
+          });
         }
-        data.email = email;
+        data.email = parsedIdent.value;
       }
     }
 
@@ -371,7 +432,7 @@ router.patch('/users/:id', authMiddleware, roleGuard(['ADMIN']), async (req, res
     return res.json({
       success: true,
       message: 'Compte mis à jour.',
-      user,
+      user: formatUserForClient(user),
     });
   } catch (error) {
     console.error('Erreur mise à jour utilisateur:', error);
